@@ -73,3 +73,19 @@ test("état reçu de l'organisateur : vérifié et nettoyé", () => {
   assert.deepEqual(etat.joueurs, { 1: { prenom: "Léa", aVote: false } });
   assert.equal(lireEtat({ phase: "inconnue", candidats: [] }), null);
 });
+
+test("état reçu : pronostics, pronostic personnel et résultat vérifiés", () => {
+  const base = {
+    candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }, { id: "c3", nom: "C" }],
+    n: 2,
+    joueurs: { 1: { prenom: "Léa" }, 2: { prenom: "Tom" } },
+    pronostics: { 1: ["c1", "c2"], 2: ["c1", "c1"], 7: ["c1", "c2"] },
+    monProno: ["c2", "c3"],
+    resultat: ["c3", "c1"],
+  };
+  const clos = lireEtat({ ...base, phase: "clos" });
+  assert.deepEqual(clos.pronostics, { 1: ["c1", "c2"] });
+  assert.deepEqual(clos.monProno, ["c2", "c3"]);
+  assert.equal(clos.resultat, null);
+  assert.deepEqual(lireEtat({ ...base, phase: "resultats" }).resultat, ["c3", "c1"]);
+});

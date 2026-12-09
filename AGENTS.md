@@ -19,7 +19,7 @@ npm start   # serveur local : http://localhost:8000
 | --- | --- |
 | `index.html` | Page unique (CSP en balise meta) |
 | `js/app.js` | Écrans et routeur (fragment d'URL `#/…`), état dans `localStorage` (clés `prono:orga:<code>`, `prono:joueur:<code>`, `prono:etat:<code>`) |
-| `js/liaison.js` | Liaison pair-à-pair : salle d'accueil, attribution des places, salle par joueur, messages `bonjour`, `place`, `etat` |
+| `js/liaison.js` | Liaison pair-à-pair : salle d'accueil, attribution des places, salle par joueur, messages `bonjour`, `place`, `etat`, `prono`, `recu` |
 | `js/modeles.js` | Modèles de candidats (Miss France, Eurovision) |
 | `js/partie.js` | Code de partie, nettoyage et validation des données reçues (module pur) |
 | `js/score.js` | Calcul de l'écart et du classement des joueurs (module pur) |
@@ -30,7 +30,7 @@ npm start   # serveur local : http://localhost:8000
 
 ### Routes
 
-`#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur (prénom, puis attente et candidats) ; `#/regles` règles.
+`#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur (selon la phase : préparation, vote, clos, résultats), `#/orga/<code>/saisie/<place>` pronostic saisi par l'organisateur pour un joueur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur (prénom, puis attente et candidats) ; `#/regles` règles.
 
 ## Règles à respecter
 

@@ -11,6 +11,16 @@ export function ecart(pronostic, resultat) {
   return pronostic.reduce((total, id, i) => total + Math.abs(i + 1 - (placeReelle.get(id) ?? n + 1)), 0);
 }
 
+/** Détail d'un pronostic : pour chaque candidat pronostiqué, sa place réelle et l'écart. */
+export function detail(pronostic, resultat) {
+  const n = resultat.length;
+  const placeReelle = new Map(resultat.map((id, i) => [id, i + 1]));
+  return pronostic.map((id, i) => {
+    const reelle = placeReelle.get(id) ?? n + 1;
+    return { id, prevue: i + 1, reelle, horsTop: !placeReelle.has(id), ecart: Math.abs(i + 1 - reelle) };
+  });
+}
+
 /**
  * Classement des joueurs.
  * pronostics : { [place]: [ids dans l'ordre] } ; les joueurs sans pronostic ne sont pas classés.

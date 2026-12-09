@@ -99,11 +99,21 @@ export function lireEtat(brut) {
       joueurs[place] = { prenom, aVote: Boolean(j?.aVote) };
     }
   }
+  const n = bornerN(brut.n, candidats.length);
+  const ids = candidats.map((c) => c.id);
+  const pronostics = {};
+  for (const [cle, liste] of Object.entries(brut.pronostics && typeof brut.pronostics === "object" ? brut.pronostics : {})) {
+    const valide = validerPronostic(liste, ids, n);
+    if (joueurs[cle] && valide) pronostics[cle] = valide;
+  }
   return {
     phase: brut.phase,
     nom: nettoyerTexte(brut.nom),
     candidats,
-    n: bornerN(brut.n, candidats.length),
+    n,
     joueurs,
+    pronostics,
+    monProno: validerPronostic(brut.monProno, ids, n),
+    resultat: brut.phase === "resultats" ? validerPronostic(brut.resultat, ids, n) : null,
   };
 }

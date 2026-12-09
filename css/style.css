@@ -99,3 +99,26 @@ input[type="number"] { width: 6rem; padding: 0.6rem; font: inherit; border: 1px 
 .candidats { columns: 2 11rem; margin: 0.5rem 0 0; padding-left: 1.25rem; }
 summary { cursor: pointer; font-weight: 600; }
 textarea:focus-visible { outline: 3px solid var(--or); outline-offset: 2px; }
+.phase { font-weight: 700; font-size: 1.1rem; }
+.btn-danger { background: #c0262d; border-color: #c0262d; color: #fff; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.ok { color: #1f7a3d; font-weight: 600; }
+.petit-lien { color: var(--accent); margin-left: 0.25rem; white-space: nowrap; }
+.joueurs li { gap: 0.75rem; flex-wrap: wrap; }
+.en-ligne-champs { display: flex; gap: 0.5rem; }
+.en-ligne-champs input { flex: 1; }
+.top { padding-left: 1.75rem; margin: 0.5rem 0; }
+.top li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px dashed var(--bord); min-height: 2.75rem; }
+.top-libre { color: var(--doux); font-style: italic; }
+.top-nom { font-weight: 600; }
+.top-actions { display: flex; gap: 0.25rem; }
+.mini { min-width: 2.5rem; min-height: 2.5rem; border-radius: 10px; border: 1px solid var(--bord); background: var(--carte); color: inherit; font: inherit; cursor: pointer; }
+.mini:disabled { opacity: 0.3; cursor: default; }
+.choix { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.choix-btn { padding: 0.55rem 0.8rem; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: inherit; font: inherit; cursor: pointer; min-height: 2.5rem; }
+.choix-btn:disabled { opacity: 0.4; cursor: default; }
+.mini:focus-visible, .choix-btn:focus-visible { outline: 3px solid var(--or); outline-offset: 2px; }
+.vainqueur { font-size: 1.6rem; font-weight: 800; text-align: center; margin: 0.25rem 0 1rem; }
+tr.moi td { background: color-mix(in srgb, var(--or) 30%, transparent); font-weight: 700; }
+.pronos { padding-left: 1.25rem; }
+.pronos li { margin: 0.35rem 0; }

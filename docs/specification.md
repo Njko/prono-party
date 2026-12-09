@@ -23,7 +23,7 @@ La partie passe par quatre phases, toujours dans cet ordre. Seul l'organisateur 
 | --- | --- | --- |
 | **1. Préparation** | Crée la partie : nom, liste des candidats, taille N du pronostic. Affiche le code et le QR code. | Rejoignent avec le code ou le QR code, saisissent leur prénom, consultent la liste des candidats. |
 | **2. Vote ouvert** | Ouvre le vote. Voit qui a voté (pas le contenu des pronostics). | Classent leur top N ; peuvent le modifier tant que le vote est ouvert. |
-| **3. Vote clos** | Ferme le vote au début de l'annonce des résultats. Les pronostics reçus sont figés. | Voient leur pronostic figé et ceux des autres joueurs. |
+| **3. Vote clos** | Ferme le vote au début de l'annonce des résultats (second appui pour confirmer). Les pronostics reçus sont figés. | Voient leur pronostic figé et ceux des autres joueurs. |
 | **4. Résultats** | Saisit le classement réel (top N), puis publie. | Voient le classement des joueurs, le vainqueur et le détail de leurs points. |
 
 Avant de publier, l'organisateur peut corriger le classement réel ; après publication, il peut encore le corriger et republier (une erreur de saisie arrive vite en direct).
@@ -108,7 +108,8 @@ Un réseau d'entreprise, l'isolation des appareils sur certains Wi-Fi ou un opé
 
 - une pastille indique l'état de la liaison, chez l'organisateur (joueurs reliés) comme chez le joueur ;
 - au bout de 20 secondes sans liaison, le joueur est invité à essayer un autre réseau (4G/5G ou Wi-Fi) ;
-- en dernier recours, **l'organisateur saisit lui-même le pronostic** d'un joueur sur son appareil, avant la clôture. Le joueur verra le classement sur l'écran de l'organisateur.
+- en dernier recours, **l'organisateur saisit lui-même le pronostic** d'un joueur sur son appareil, avant la clôture. Le joueur verra le classement sur l'écran de l'organisateur ;
+- l'organisateur peut aussi ajouter un **joueur sans téléphone** et saisir son pronostic de la même façon.
 
 ## Écrans
 

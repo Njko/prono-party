@@ -81,3 +81,36 @@ test("un bonjour sans jeton valide est ignoré", async () => {
   await attendre();
   assert.deepEqual(partie.joueurs, {});
 });
+
+test("pronostic : accepté pendant le vote, renvoyé à la reconnexion, refusé après la clôture", async () => {
+  const reseau = fauxReseau();
+  const partie = { phase: "preparation", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }], n: 2, joueurs: {}, pronostics: {} };
+  const surProno = (place, liste) => {
+    if (partie.phase !== "vote") return { ok: false, raison: "ferme" };
+    partie.pronostics[place] = liste;
+    return { ok: true, liste };
+  };
+  const etatPublic = () => ({ phase: partie.phase, nom: "", candidats: partie.candidats, n: 2, joueurs: { 1: { prenom: "Léa" } } });
+  liaisonOrga({ rejoindre: reseau(), partie, sauver() {}, etatPublic, surProno });
+  const profil = { jeton: nouveauJeton(), prenom: "Léa" };
+  const joueur = liaisonJoueur({ rejoindre: reseau(), profil, sauver() {}, surEtat() {} });
+  await attendre();
+
+  joueur.envoyerProno(["c2", "c1"]);
+  await attendre();
+  assert.equal(profil.refus, "ferme");
+  assert.deepEqual(partie.pronostics, {});
+
+  partie.phase = "vote";
+  joueur.fermer();
+  const retour = liaisonJoueur({ rejoindre: reseau(), profil, sauver() {}, surEtat() {} });
+  await attendre();
+  assert.deepEqual(partie.pronostics[1], ["c2", "c1"]);
+  assert.deepEqual(profil.recu, ["c2", "c1"]);
+
+  partie.phase = "clos";
+  retour.envoyerProno(["c1", "c2"]);
+  await attendre();
+  assert.deepEqual(partie.pronostics[1], ["c2", "c1"]);
+  assert.equal(profil.refus, "ferme");
+});

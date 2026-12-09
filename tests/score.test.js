@@ -30,3 +30,13 @@ test("ex aequo : même rang, puis le rang suivant saute", () => {
 test("les joueurs sans pronostic ne sont pas classés", () => {
   assert.equal(classement({ 1: ["A", "B", "C"], 2: [] }, resultat).length, 1);
 });
+
+import { detail } from "../js/score.js";
+
+test("détail d'un pronostic", () => {
+  assert.deepEqual(detail(["B", "A", "D"], resultat), [
+    { id: "B", prevue: 1, reelle: 2, horsTop: false, ecart: 1 },
+    { id: "A", prevue: 2, reelle: 1, horsTop: false, ecart: 1 },
+    { id: "D", prevue: 3, reelle: 4, horsTop: true, ecart: 1 },
+  ]);
+});

@@ -4,6 +4,8 @@
 //   1. Accueil : le téléphone rejoint la salle « <code>-accueil » et envoie « bonjour » (jeton, prénom).
 //      L'organisateur lui attribue une place (« place ») et ouvre la salle « <code>-<place> ».
 //   2. Le téléphone quitte l'accueil et rejoint sa salle ; il y reçoit l'état de la partie (« etat »).
+//   3. Pendant le vote, le téléphone envoie son pronostic (« prono ») ; l'organisateur l'accepte ou le
+//      refuse selon la phase et répond (« recu »).
 //   Le jeton, gardé par le téléphone, lui rend la même place s'il repasse par l'accueil.
 //
 // `rejoindre(salle)` ouvre une salle (Trystero en vrai, un faux réseau dans les tests) et renvoie un
@@ -34,8 +36,9 @@ const envoyer = (action, donnees, cible) => Promise.resolve(action.send(donnees,
 /**
  * partie : état de l'organisateur (modifié ici : joueurs) ; sauver() l'enregistre.
  * etatPublic(place) : ce que voit le téléphone de cette place. surChange() : de quoi redessiner l'écran.
+ * surProno(place, liste) : { ok: true, liste } si le pronostic est accepté, sinon { ok: false, raison }.
  */
-export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surChange = () => {} }) {
+export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surProno = () => ({ ok: false }), surChange = () => {} }) {
   const salles = new Map(); // place → { room, etat }
   const pairs = new Map(); // identifiant du pair → place
   let ferme = false;
@@ -71,7 +74,15 @@ export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surChange =
     if (salles.has(n)) return;
     const room = rejoindre(String(n));
     const etat = room.makeAction("etat");
+    const prono = room.makeAction("prono");
+    const recu = room.makeAction("recu");
     room.onError?.(() => {});
+    prono.onMessage((data, expediteur) => {
+      if (ferme) return;
+      envoyer(recu, surProno(n, data?.liste), idPair(expediteur));
+      diffuser();
+      surChange();
+    });
     room.onPeerJoin((p) => {
       const pair = idPair(p);
       pairs.set(pair, n);
@@ -93,6 +104,7 @@ export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surChange =
 
   return {
     diffuser,
+    ouvrir,
     /** Places dont le téléphone est relié en ce moment. */
     relies: () => new Set(pairs.values()),
     fermer() {
@@ -107,12 +119,16 @@ export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surChange =
 
 /**
  * profil : { jeton, prenom, place? } du téléphone ; sauver() l'enregistre.
- * surEtat(état vérifié), surStatut("accueil" | "relie" | "attente" | "plein").
+ * surEtat(état vérifié), surStatut("accueil" | "relie" | "attente" | "plein"), surRecu() après un
+ * accusé de réception (profil.recu ou profil.refus mis à jour).
+ * Le dernier pronostic envoyé (profil.envoye) est renvoyé à chaque reconnexion tant qu'il n'est pas accusé.
  */
-export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = () => {} }) {
+export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = () => {}, surRecu = () => {} }) {
   let accueil = null;
   let salle = null;
+  let actionProno = null;
   let ferme = false;
+  const enAttente = () => profil.envoye && JSON.stringify(profil.envoye) !== JSON.stringify(profil.recu);
 
   function rejoindreAccueil() {
     surStatut("accueil");
@@ -138,8 +154,24 @@ export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = 
     surStatut("attente");
     salle = rejoindre(String(profil.place));
     const etat = salle.makeAction("etat");
+    actionProno = salle.makeAction("prono");
+    const recu = salle.makeAction("recu");
     salle.onError?.(() => {});
-    salle.onPeerJoin(() => surStatut("relie"));
+    salle.onPeerJoin((p) => {
+      surStatut("relie");
+      if (enAttente()) envoyer(actionProno, { liste: profil.envoye }, idPair(p));
+    });
+    recu.onMessage((data) => {
+      if (ferme) return;
+      if (data?.ok && Array.isArray(data.liste)) {
+        profil.recu = data.liste.map(String);
+        profil.refus = null;
+      } else {
+        profil.refus = typeof data?.raison === "string" ? data.raison.slice(0, 20) : "refus";
+      }
+      sauver();
+      surRecu();
+    });
     salle.onPeerLeave(() => surStatut("attente"));
     etat.onMessage((data) => {
       const lu = lireEtat(data);
@@ -151,6 +183,13 @@ export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = 
   else rejoindreAccueil();
 
   return {
+    /** Envoie le pronostic ; il sera renvoyé à la reconnexion tant que l'organisateur ne l'a pas accusé. */
+    envoyerProno(liste) {
+      profil.envoye = [...liste];
+      profil.refus = null;
+      sauver();
+      if (actionProno) envoyer(actionProno, { liste: profil.envoye });
+    },
     fermer() {
       ferme = true;
       accueil?.leave();
