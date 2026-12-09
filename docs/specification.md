@@ -1,0 +1,142 @@
+# Prono Party : spécification de la version 1
+
+Statut : **proposition**, à valider avant le développement.
+
+## But
+
+Prono Party permet à un groupe d'amis de faire des pronostics pendant une soirée de concours télévisé, en priorité **l'Eurovision** et **Miss France**. Un **organisateur** prépare la partie et l'anime ; les **joueurs** pronostiquent sur leur téléphone. À la fin, l'application désigne le joueur dont le pronostic est le plus proche du résultat réel.
+
+Pas d'argent, pas de compte, pas de serveur de jeu : un site statique publié sur GitHub Pages, et une liaison directe (pair-à-pair) entre le navigateur de l'organisateur et les téléphones des joueurs.
+
+## Ce qui est hors de la version 1
+
+- Plusieurs langues (la V1 est en français seulement).
+- Les parties sur plusieurs jours : la partie vit le temps d'une soirée, page de l'organisateur ouverte.
+- D'autres formes de pronostic (score d'un match, questions libres, cotes, jetons).
+- L'image Docker et Kubernetes d'agent_under_cover.
+
+## Déroulé d'une partie
+
+La partie passe par quatre phases, toujours dans cet ordre. Seul l'organisateur fait avancer la phase.
+
+| Phase | Organisateur | Joueurs |
+| --- | --- | --- |
+| **1. Préparation** | Crée la partie : nom, liste des candidats, taille N du pronostic. Affiche le code et le QR code. | Rejoignent avec le code ou le QR code, saisissent leur prénom, consultent la liste des candidats. |
+| **2. Vote ouvert** | Ouvre le vote. Voit qui a voté (pas le contenu des pronostics). | Classent leur top N ; peuvent le modifier tant que le vote est ouvert. |
+| **3. Vote clos** | Ferme le vote au début de l'annonce des résultats. Les pronostics reçus sont figés. | Voient leur pronostic figé et ceux des autres joueurs. |
+| **4. Résultats** | Saisit le classement réel (top N), puis publie. | Voient le classement des joueurs, le vainqueur et le détail de leurs points. |
+
+Avant de publier, l'organisateur peut corriger le classement réel ; après publication, il peut encore le corriger et republier (une erreur de saisie arrive vite en direct).
+
+### Liste des candidats
+
+- L'organisateur saisit les candidats un par un, ou part d'un **modèle** qu'il complète et corrige :
+  - **Miss France** : les miss régionales (« Miss Alsace », « Miss Aquitaine »…), N = 5 par défaut (Miss France et ses quatre dauphines) ;
+  - **Eurovision** : les pays habituellement participants, N = 10 par défaut.
+- Les modèles ne prétendent pas connaître les participants d'une édition donnée : l'organisateur retire les absents et ajoute les nouveaux.
+- La liste est figée à l'ouverture du vote.
+- Bornes : 2 à 60 candidats, N entre 1 et le nombre de candidats (au plus 10).
+
+### Pronostic d'un joueur
+
+Le joueur choisit N candidats distincts et les met dans l'ordre (1er, 2e…). Sur téléphone : il touche un candidat de la liste pour l'ajouter à la première place libre, et peut monter, descendre ou retirer un candidat déjà placé. Un pronostic incomplet n'est pas envoyé.
+
+## Calcul du vainqueur
+
+Pour chaque joueur, on calcule un **écart total** ; **le plus petit écart gagne**.
+
+1. Chaque candidat a une **place réelle** : sa place s'il est dans le top N réel, sinon **N + 1**.
+2. Pour chacun des N candidats pronostiqués, écart = | place pronostiquée − place réelle |.
+3. Écart total = somme des N écarts. Un pronostic parfait vaut 0.
+4. **Égalité** : passe devant le joueur qui a trouvé le vainqueur (1re place exacte). Si l'égalité demeure, les joueurs sont ex aequo.
+
+Exemple, N = 3, résultat réel : A, B, C.
+
+| Joueur | Pronostic | Écarts | Total |
+| --- | --- | --- | --- |
+| Léa | A, C, B | 0 + 1 + 1 | **2** |
+| Tom | B, A, D | 1 + 1 + 1 (D hors top : place 4) | **3** |
+| Sam | D, A, B | 3 + 1 + 1 | **5** |
+
+Léa gagne. Un joueur qui n'a pas voté à la clôture n'est pas classé.
+
+Le calcul vit dans un module pur (`js/score.js`), couvert par des tests `node --test`.
+
+## Liaison pair-à-pair
+
+Reprise du labo d'agent_under_cover (commit `44883df`, `js/labo.js`) :
+
+- **WebRTC** via la bibliothèque [Trystero](https://github.com/dmotz/trystero) (licence MIT), copiée dans `vendor/`, sans CDN.
+- **Mise en relation** par des relais publics du protocole Nostr, listés dans `js/relais.js` et repris dans la CSP (`connect-src`). Les messages de mise en relation sont chiffrés avec le code de la partie ; les relais voient les adresses IP. Ensuite l'échange est direct et chiffré (DTLS). Le navigateur interroge des serveurs STUN publics pour découvrir son adresse.
+- **Topologie en étoile** : les téléphones se relient à l'organisateur, jamais entre eux.
+
+### Places et salles
+
+Dans agent_under_cover, le nombre de places était connu d'avance. Ici, les joueurs arrivent librement ; on procède donc en deux temps :
+
+1. **Accueil** : le téléphone rejoint la salle `<code>-accueil`, où l'organisateur l'attend, et demande une place en envoyant son prénom.
+2. L'organisateur lui attribue la **première place libre** (1, 2, 3…) et la lui renvoie. Le téléphone quitte l'accueil et rejoint la salle `<code>-<place>`, que l'organisateur a ouverte.
+
+Le téléphone mémorise sa place (`localStorage`) : après une veille ou un rechargement, il retourne directement dans sa salle. L'organisateur ouvre d'avance un petit nombre de salles libres et en ajoute au fil des arrivées (au plus 40 joueurs).
+
+Le code de la partie (6 caractères aléatoires) sert de mot de passe des salles : le lien et le QR code le contiennent après le `#`, il ne transite donc jamais vers GitHub Pages.
+
+### Messages
+
+L'organisateur fait autorité : c'est lui qui accepte ou refuse un pronostic selon la phase.
+
+| Sens | Message | Contenu |
+| --- | --- | --- |
+| Téléphone → organisateur | `bonjour` | prénom (accueil) |
+| Organisateur → téléphone | `place` | numéro de place attribué (accueil) |
+| Organisateur → téléphones | `etat` | phase, nom de la partie, candidats, N, prénoms et « a voté » de chaque joueur ; après la clôture, tous les pronostics ; après publication, le résultat réel et le classement |
+| Téléphone → organisateur | `prono` | liste ordonnée de N identifiants de candidats |
+| Organisateur → téléphone | `recu` | accusé de réception du pronostic (ou refus : vote non ouvert, vote clos, pronostic invalide) |
+
+Tant que le vote est ouvert, l'organisateur **ne diffuse pas** le contenu des pronostics, pour qu'aucun joueur ne copie les autres. L'état complet est renvoyé à chaque téléphone qui (re)joint sa salle.
+
+Toutes les données reçues sont vérifiées et nettoyées (prénom tronqué à 20 caractères, identifiants de candidats existants et distincts, longueur N).
+
+### Persistance
+
+- **Organisateur** : tout l'état de la partie (candidats, phase, joueurs, pronostics, résultat) est enregistré dans `localStorage`. Si la page est rechargée ou le téléphone redémarre, la partie reprend où elle en était et les joueurs se reconnectent.
+- **Joueur** : place, prénom et dernier pronostic dans `localStorage` ; le pronostic est renvoyé à la reconnexion s'il n'a pas été accusé.
+
+### Si la liaison échoue
+
+Un réseau d'entreprise, l'isolation des appareils sur certains Wi-Fi ou un opérateur mobile peuvent bloquer WebRTC (la V1 n'a pas de relais TURN). Pour ne pas perdre un joueur :
+
+- une pastille indique l'état de la liaison, chez l'organisateur (joueurs reliés) comme chez le joueur ;
+- au bout de 20 secondes sans liaison, le joueur est invité à essayer un autre réseau (4G/5G ou Wi-Fi) ;
+- en dernier recours, **l'organisateur saisit lui-même le pronostic** d'un joueur sur son appareil, avant la clôture. Le joueur verra le classement sur l'écran de l'organisateur.
+
+## Écrans
+
+Routeur sur le fragment d'URL, comme agent_under_cover :
+
+- `#/` accueil : « Organiser une partie », « Rejoindre une partie » (saisie du code) ;
+- `#/orga` création de partie, `#/orga/<code>` tableau de bord de l'organisateur (phase en cours, joueurs, bouton de la phase suivante, QR code) ;
+- `#/rejoindre/<code>` puis `#/jouer/<code>` côté joueur ;
+- `#/regles` règle du jeu et calcul des points.
+
+Le tableau de bord de l'organisateur est lisible au vidéoprojecteur ou sur la télévision (grand QR code, classement en grand).
+
+## Contraintes techniques
+
+- Site statique : HTML, CSS, JavaScript (modules ES), sans framework, sans dépendance npm ni étape de build ; publié sur GitHub Pages depuis `main`.
+- CSP stricte en balise meta : `default-src 'self'`, `connect-src 'self'` plus les seuls relais listés. Pas de script ni de style écrit dans le HTML.
+- Aucun autre domaine contacté (ni CDN, ni police web, ni analytics), en dehors des relais et des serveurs STUN.
+- Tests `node --test` (Node 18+) : calcul des points, validation des messages, modèles de candidats.
+- Hors ligne et application installable (service worker, manifeste) : souhaitable, pas indispensable pour la V1.
+
+## Étapes de réalisation
+
+1. **Cadrage** : ce document.
+2. **Socle** : page unique, CSP, routeur, `vendor/trystero.min.js`, tests, publication GitHub Pages.
+3. **Avant le vote** : création de la partie, candidats et modèles, accueil des joueurs et attribution des places.
+4. **Vote et résultats** : ouverture et clôture du vote, saisie du résultat, calcul et diffusion du classement.
+
+## Questions ouvertes
+
+- Faut-il un pronostic bonus simple en plus du top N (par ex. « la note du pays hôte de l'Eurovision ») ? Proposé : non pour la V1.
+- Le pronostic d'un joueur doit-il rester caché des autres même après la clôture ? Proposé : visible après la clôture, c'est ce qui anime la soirée.
