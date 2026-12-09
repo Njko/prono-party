@@ -24,6 +24,9 @@ export async function rejoindreTrystero(code) {
     );
 }
 
+// Trystero passe aux écouteurs un objet { peerId, userId, … } ; on n'en garde que l'identifiant.
+const idPair = (pair) => (typeof pair === "string" ? pair : pair?.peerId);
+
 const envoyer = (action, donnees, cible) => Promise.resolve(action.send(donnees, cible ? { target: cible } : undefined)).catch(() => {});
 
 // --- Organisateur ------------------------------------------------------------------------------
@@ -42,7 +45,8 @@ export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surChange =
   const place = accueil.makeAction("place");
   accueil.onError?.(() => {});
 
-  bonjour.onMessage((data, pair) => {
+  bonjour.onMessage((data, expediteur) => {
+    const pair = idPair(expediteur);
     if (ferme || !jetonValide(data?.jeton)) return;
     const prenom = nettoyerPrenom(data?.prenom);
     if (!prenom) return;
@@ -68,13 +72,14 @@ export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surChange =
     const room = rejoindre(String(n));
     const etat = room.makeAction("etat");
     room.onError?.(() => {});
-    room.onPeerJoin((pair) => {
+    room.onPeerJoin((p) => {
+      const pair = idPair(p);
       pairs.set(pair, n);
       envoyer(etat, etatPublic(n), pair);
       surChange();
     });
-    room.onPeerLeave((pair) => {
-      pairs.delete(pair);
+    room.onPeerLeave((p) => {
+      pairs.delete(idPair(p));
       surChange();
     });
     salles.set(n, { room, etat });
@@ -115,7 +120,7 @@ export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = 
     const bonjour = accueil.makeAction("bonjour");
     const place = accueil.makeAction("place");
     accueil.onError?.(() => {});
-    accueil.onPeerJoin((pair) => envoyer(bonjour, { jeton: profil.jeton, prenom: profil.prenom }, pair));
+    accueil.onPeerJoin((p) => envoyer(bonjour, { jeton: profil.jeton, prenom: profil.prenom }, idPair(p)));
     place.onMessage((data) => {
       if (ferme) return;
       if (data?.plein) return surStatut("plein");

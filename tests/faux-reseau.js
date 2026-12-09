@@ -1,4 +1,5 @@
-// Faux réseau pour les tests : des salles en mémoire, avec la même forme que Trystero.
+// Faux réseau pour les tests : des salles en mémoire, avec la même forme que Trystero 0.27
+// (les écouteurs reçoivent un objet { peerId, userId }, l'envoi ciblé prend un identifiant).
 export function fauxReseau() {
   const salles = new Map(); // nom → Set de membres
   let compteur = 0;
@@ -17,7 +18,7 @@ export function fauxReseau() {
               for (const autre of membres) {
                 if (autre === moi || (options?.target && options.target !== autre.id)) continue;
                 const copie = JSON.parse(JSON.stringify(data));
-                queueMicrotask(() => autre.actions.get(action)?.forEach((fn) => fn(copie, id)));
+                queueMicrotask(() => autre.actions.get(action)?.forEach((fn) => fn(copie, { peerId: id, userId: id })));
               }
               return Promise.resolve();
             },
@@ -28,7 +29,7 @@ export function fauxReseau() {
         onPeerLeave: (fn) => moi.departs.push(fn),
         leave() {
           membres.delete(moi);
-          for (const autre of membres) autre.departs.forEach((fn) => fn(id));
+          for (const autre of membres) autre.departs.forEach((fn) => fn({ peerId: id, userId: id }));
         },
       };
       // Arrivée annoncée après que l'appelant a branché ses écouteurs.
@@ -36,8 +37,8 @@ export function fauxReseau() {
         const deja = [...membres];
         membres.add(moi);
         for (const autre of deja) {
-          autre.arrivees.forEach((fn) => fn(id));
-          moi.arrivees.forEach((fn) => fn(autre.id));
+          autre.arrivees.forEach((fn) => fn({ peerId: id, userId: id }));
+          moi.arrivees.forEach((fn) => fn({ peerId: autre.id, userId: autre.id }));
         }
       });
       return room;
