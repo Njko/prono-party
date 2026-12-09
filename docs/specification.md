@@ -1,6 +1,6 @@
 # Prono Party : spécification de la version 1
 
-Statut : **proposition**, à valider avant le développement.
+Statut : **validée** le 9 décembre 2026.
 
 ## But
 
@@ -136,7 +136,7 @@ Le tableau de bord de l'organisateur est lisible au vidéoprojecteur ou sur la t
 3. **Avant le vote** : création de la partie, candidats et modèles, accueil des joueurs et attribution des places.
 4. **Vote et résultats** : ouverture et clôture du vote, saisie du résultat, calcul et diffusion du classement.
 
-## Questions ouvertes
+## Décisions
 
-- Faut-il un pronostic bonus simple en plus du top N (par ex. « la note du pays hôte de l'Eurovision ») ? Proposé : non pour la V1.
-- Le pronostic d'un joueur doit-il rester caché des autres même après la clôture ? Proposé : visible après la clôture, c'est ce qui anime la soirée.
+- Pas de pronostic bonus en plus du top N dans la version 1.
+- Les pronostics de tous les joueurs deviennent visibles à la clôture du vote, pas avant.

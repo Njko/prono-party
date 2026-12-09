@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Prono Party</title>
+  <!-- Politique de sécurité : ce site, plus les relais de mise en relation de js/relais.js (voir docs/specification.md). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' wss://relay.primal.net wss://relay.nostr.net wss://relay.snort.social wss://nostr-pub.wellorder.net wss://relay.ditto.pub; font-src 'none'; object-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Pronostics entre amis pendant l'Eurovision ou Miss France : classez votre top, l'appli désigne le pronostic le plus proche.">
+  <meta name="theme-color" content="#2b1055">
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="barre">
+    <a class="marque" href="#/"><img src="icons/logo.svg" alt="" width="28" height="28"> Prono Party</a>
+    <a class="lien-regles" href="#/regles">Règles</a>
+  </header>
+  <main id="app" tabindex="-1">
+    <noscript><p>Prono Party a besoin de JavaScript.</p></noscript>
+  </main>
+  <div class="sr-only" id="annonce" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

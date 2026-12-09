@@ -5,3 +5,12 @@ Pronostics entre amis pendant une soirée de concours télévisé (Eurovision, M
 Site statique (GitHub Pages), liaison pair-à-pair entre l'organisateur et les joueurs.
 
 Voir la [spécification de la version 1](docs/specification.md).
+
+## Développer
+
+```bash
+npm start   # http://localhost:8000
+npm test
+```
+
+Consignes de code : [AGENTS.md](AGENTS.md).
