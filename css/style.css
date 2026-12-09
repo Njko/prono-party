@@ -77,3 +77,25 @@ input[type="text"] {
 table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid var(--bord); padding: 0.4rem 0.5rem; text-align: left; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+textarea {
+  width: 100%;
+  padding: 0.75rem;
+  font: inherit;
+  border: 1px solid var(--bord);
+  border-radius: 10px;
+  background: var(--carte);
+  color: inherit;
+}
+input[type="number"] { width: 6rem; padding: 0.6rem; font: inherit; border: 1px solid var(--bord); border-radius: 10px; background: var(--carte); color: inherit; }
+.centre { text-align: center; }
+.modeles { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pastille { display: inline-block; padding: 0.3rem 0.8rem; border-radius: 999px; background: var(--bord); font-weight: 600; font-size: 0.95rem; }
+.pastille-ok { background: #1f7a3d; color: #fff; }
+.pastille-ko { background: #c0262d; color: #fff; }
+.joueurs { list-style: none; padding: 0; margin: 0; }
+.joueurs li { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--bord); }
+.etat { color: var(--doux); font-size: 0.9rem; }
+.etat-ok { color: #1f7a3d; font-weight: 600; }
+.candidats { columns: 2 11rem; margin: 0.5rem 0 0; padding-left: 1.25rem; }
+summary { cursor: pointer; font-weight: 600; }
+textarea:focus-visible { outline: 3px solid var(--or); outline-offset: 2px; }

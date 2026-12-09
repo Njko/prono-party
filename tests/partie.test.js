@@ -30,3 +30,46 @@ test("validation d'un pronostic", () => {
   assert.equal(validerPronostic(["a"], ids, 2), null);
   assert.equal(validerPronostic("a,b", ids, 2), null);
 });
+
+import { lireCandidats, bornerN, lireEtat, nouveauJeton, jetonValide } from "../js/partie.js";
+import { MODELES } from "../js/modeles.js";
+
+test("liste de candidats : une ligne par candidat, sans doublons ni lignes vides", () => {
+  const liste = lireCandidats("France\n\n  Suède \nfrance\n<b>Italie</b>");
+  assert.deepEqual(liste.map((c) => c.nom), ["France", "Suède", "b Italie /b"]);
+  assert.deepEqual(liste.map((c) => c.id), ["c1", "c2", "c3"]);
+});
+
+test("taille du top bornée", () => {
+  assert.equal(bornerN(5, 3), 3);
+  assert.equal(bornerN(15, 40), 10);
+  assert.equal(bornerN("x", 40), 1);
+});
+
+test("les modèles sont des listes recevables", () => {
+  for (const modele of Object.values(MODELES)) {
+    const liste = lireCandidats(modele.candidats.join("\n"));
+    assert.equal(liste.length, modele.candidats.length);
+    assert.equal(bornerN(modele.n, liste.length), modele.n);
+  }
+});
+
+test("jeton d'un téléphone", () => {
+  assert.ok(jetonValide(nouveauJeton()));
+  assert.ok(!jetonValide("abc"));
+});
+
+test("état reçu de l'organisateur : vérifié et nettoyé", () => {
+  const etat = lireEtat({
+    phase: "preparation",
+    nom: "Soirée <Eurovision>",
+    candidats: [{ id: "c1", nom: "France" }, { id: "c2", nom: "Suède" }, { id: "x", nom: "Pirate" }],
+    n: 9,
+    joueurs: { 1: { prenom: "Léa" }, 99: { prenom: "Trop" }, 2: { prenom: "" } },
+  });
+  assert.equal(etat.nom, "Soirée Eurovision");
+  assert.deepEqual(etat.candidats.map((c) => c.id), ["c1", "c2"]);
+  assert.equal(etat.n, 2);
+  assert.deepEqual(etat.joueurs, { 1: { prenom: "Léa", aVote: false } });
+  assert.equal(lireEtat({ phase: "inconnue", candidats: [] }), null);
+});

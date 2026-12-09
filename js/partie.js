@@ -4,7 +4,9 @@
 export const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const LONGUEUR_CODE = 6;
 
-export const BORNES = { candidatsMin: 2, candidatsMax: 60, nMax: 10, joueursMax: 40, prenomMax: 20 };
+export const BORNES = { candidatsMin: 2, candidatsMax: 60, nMax: 10, joueursMax: 40, prenomMax: 20, nomMax: 40 };
+
+export const PHASES = ["preparation", "vote", "clos", "resultats"];
 
 /** Nouveau code de partie, tiré au hasard (crypto.getRandomValues). */
 export function nouveauCode(aleatoire = (tableau) => crypto.getRandomValues(tableau)) {
@@ -38,4 +40,70 @@ export function validerPronostic(pronostic, idsCandidats, n) {
   const liste = pronostic.map(String);
   if (!liste.every((id) => connus.has(id))) return null;
   return new Set(liste).size === n ? liste : null;
+}
+
+/** Texte court nettoyé (nom de partie, nom de candidat). */
+export function nettoyerTexte(saisie, max = BORNES.nomMax) {
+  return String(saisie ?? "")
+    .replace(/[<>\n\r\t|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+/** Liste de candidats tapée par l'organisateur, un par ligne : doublons et lignes vides retirés. */
+export function lireCandidats(texte) {
+  const vus = new Set();
+  const noms = [];
+  for (const ligne of String(texte ?? "").split("\n")) {
+    const nom = nettoyerTexte(ligne);
+    const cle = nom.toLocaleLowerCase("fr");
+    if (!nom || vus.has(cle)) continue;
+    vus.add(cle);
+    noms.push(nom);
+  }
+  return noms.slice(0, BORNES.candidatsMax).map((nom, i) => ({ id: `c${i + 1}`, nom }));
+}
+
+/** Taille du top demandée, ramenée entre 1 et min(nMax, nombre de candidats). */
+export function bornerN(n, nbCandidats) {
+  const max = Math.min(BORNES.nMax, nbCandidats);
+  return Math.max(1, Math.min(max, Math.round(Number(n)) || 1));
+}
+
+/** Jeton aléatoire d'un téléphone : il retrouve sa place après une coupure. */
+export function nouveauJeton(aleatoire = (tableau) => crypto.getRandomValues(tableau)) {
+  return Array.from(aleatoire(new Uint8Array(12)), (o) => o.toString(16).padStart(2, "0")).join("");
+}
+
+export const jetonValide = (jeton) => typeof jeton === "string" && /^[0-9a-f]{24}$/.test(jeton);
+
+/**
+ * État de la partie reçu de l'organisateur par un téléphone, vérifié et nettoyé ; null s'il n'est pas
+ * recevable.
+ */
+export function lireEtat(brut) {
+  if (!brut || typeof brut !== "object") return null;
+  if (!PHASES.includes(brut.phase)) return null;
+  if (!Array.isArray(brut.candidats)) return null;
+  const candidats = brut.candidats
+    .slice(0, BORNES.candidatsMax)
+    .map((c) => ({ id: String(c?.id ?? "").slice(0, 8), nom: nettoyerTexte(c?.nom) }))
+    .filter((c) => /^c\d{1,2}$/.test(c.id) && c.nom);
+  if (candidats.length < BORNES.candidatsMin) return null;
+  const joueurs = {};
+  for (const [cle, j] of Object.entries(brut.joueurs && typeof brut.joueurs === "object" ? brut.joueurs : {})) {
+    const place = Number(cle);
+    const prenom = nettoyerPrenom(j?.prenom);
+    if (Number.isInteger(place) && place >= 1 && place <= BORNES.joueursMax && prenom) {
+      joueurs[place] = { prenom, aVote: Boolean(j?.aVote) };
+    }
+  }
+  return {
+    phase: brut.phase,
+    nom: nettoyerTexte(brut.nom),
+    candidats,
+    n: bornerN(brut.n, candidats.length),
+    joueurs,
+  };
 }

@@ -18,17 +18,19 @@ npm start   # serveur local : http://localhost:8000
 | Chemin | Rôle |
 | --- | --- |
 | `index.html` | Page unique (CSP en balise meta) |
-| `js/app.js` | Écrans et routeur (fragment d'URL `#/…`) |
+| `js/app.js` | Écrans et routeur (fragment d'URL `#/…`), état dans `localStorage` (clés `prono:orga:<code>`, `prono:joueur:<code>`, `prono:etat:<code>`) |
+| `js/liaison.js` | Liaison pair-à-pair : salle d'accueil, attribution des places, salle par joueur, messages `bonjour`, `place`, `etat` |
+| `js/modeles.js` | Modèles de candidats (Miss France, Eurovision) |
 | `js/partie.js` | Code de partie, nettoyage et validation des données reçues (module pur) |
 | `js/score.js` | Calcul de l'écart et du classement des joueurs (module pur) |
 | `js/relais.js` | Relais Nostr de mise en relation, repris dans la CSP |
 | `vendor/` | Trystero (WebRTC) et qrcode-generator, copiés localement |
 | `css/style.css` | Styles (clair et sombre) |
-| `tests/` | Tests `node --test` |
+| `tests/` | Tests `node --test` ; `tests/faux-reseau.js` simule Trystero en mémoire pour tester `js/liaison.js` |
 
 ### Routes
 
-`#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur ; `#/regles` règles.
+`#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur (prénom, puis attente et candidats) ; `#/regles` règles.
 
 ## Règles à respecter
 
