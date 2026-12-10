@@ -117,3 +117,15 @@ export function lireEtat(brut) {
     resultat: brut.phase === "resultats" ? validerPronostic(brut.resultat, ids, n) : null,
   };
 }
+
+/**
+ * Brouillon d'un joueur, gardé par noms de candidats, reporté sur la liste actuelle : l'organisateur
+ * peut encore modifier les candidats (et donc leurs identifiants) ou la taille du top avant le vote.
+ * Les candidats disparus sont retirés ; renvoie la liste d'identifiants actuels, N au plus.
+ */
+export function reporterBrouillon(noms, candidats, n) {
+  if (!Array.isArray(noms)) return [];
+  const parNom = new Map(candidats.map((c) => [c.nom.toLocaleLowerCase("fr"), c.id]));
+  const ids = noms.map((nom) => parNom.get(String(nom).toLocaleLowerCase("fr"))).filter(Boolean);
+  return [...new Set(ids)].slice(0, n);
+}

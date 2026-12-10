@@ -89,3 +89,15 @@ test("état reçu : pronostics, pronostic personnel et résultat vérifiés", ()
   assert.equal(clos.resultat, null);
   assert.deepEqual(lireEtat({ ...base, phase: "resultats" }).resultat, ["c3", "c1"]);
 });
+
+test("brouillon d'un joueur reporté sur une liste de candidats modifiée", async () => {
+  const { reporterBrouillon } = await import("../js/partie.js");
+  const candidats = [
+    { id: "c1", nom: "Nouvelle" },
+    { id: "c2", nom: "Suède" },
+    { id: "c3", nom: "France" },
+  ];
+  assert.deepEqual(reporterBrouillon(["france", "Suède", "Disparue"], candidats, 3), ["c3", "c2"]);
+  assert.deepEqual(reporterBrouillon(["France", "Suède", "Nouvelle"], candidats, 2), ["c3", "c2"]);
+  assert.deepEqual(reporterBrouillon(null, candidats, 2), []);
+});

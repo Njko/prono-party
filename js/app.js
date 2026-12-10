@@ -1,6 +1,6 @@
 // Écrans et routeur (fragment d'URL « #/… »). Voir docs/specification.md.
 
-import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, nouveauJeton, lireEtat, validerPronostic, BORNES } from "./partie.js";
+import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, nouveauJeton, lireEtat, validerPronostic, reporterBrouillon, BORNES } from "./partie.js";
 import { classement, detail } from "./score.js";
 import { MODELES } from "./modeles.js";
 import { liaisonOrga, liaisonJoueur, rejoindreTrystero } from "./liaison.js";
@@ -432,7 +432,9 @@ document.addEventListener("visibilitychange", () => liaison?.role === "orga" && 
 function lireBrouillon(cible, code) {
   if (cible === "joueur") {
     const profil = chargerProfil(code);
-    return profil.brouillon ?? profil.recu ?? lireEtat(store.get(`etat:${code}`))?.monProno ?? [];
+    const etat = lireEtat(store.get(`etat:${code}`));
+    if (profil.brouillonNoms && etat) return reporterBrouillon(profil.brouillonNoms, etat.candidats, etat.n);
+    return profil.brouillon ?? profil.recu ?? etat?.monProno ?? [];
   }
   const partie = chargerPartie(code);
   if (cible === "resultat") return partie.brouillonResultat ?? partie.resultat ?? [];
@@ -443,7 +445,13 @@ function lireBrouillon(cible, code) {
 function ecrireBrouillon(cible, code, liste) {
   if (cible === "joueur") {
     const profil = chargerProfil(code);
+    const etat = lireEtat(store.get(`etat:${code}`));
+    const noms = nomsCandidats(etat?.candidats ?? []);
     profil.brouillon = liste;
+    // Gardé aussi par noms : avant le vote, l'organisateur peut encore modifier la liste.
+    profil.brouillonNoms = etat ? liste.map((id) => noms.get(id)).filter(Boolean) : null;
+    // Un top préparé avant le vote part tout seul à l'ouverture ; pendant le vote, on attend « Envoyer ».
+    profil.prepare = etat?.phase === "preparation";
     sauverProfil(code, profil);
   } else if (cible === "resultat") {
     const partie = chargerPartie(code);
@@ -576,6 +584,7 @@ function vueJoueur(code) {
       sauver: () => sauverProfil(code, profil),
       surEtat: (etat) => {
         store.set(`etat:${code}`, etat);
+        envoiAutomatique(code, profil, etat);
         if (surCettePage()) rendre();
       },
       surStatut: (s) => {
@@ -587,6 +596,7 @@ function vueJoueur(code) {
     })
   );
   const etat = lireEtat(store.get(`etat:${code}`));
+  if (etat) envoiAutomatique(code, profil, etat);
   return `
     <header class="entete">
       <p class="surtitre">Joueur · partie ${esc(code)}</p>
@@ -607,11 +617,20 @@ function corpsJoueur(code, profil, etat) {
   const monProno = (liste) =>
     liste ? `<ol class="classement-reel">${liste.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>` : `<p>Vous n'avez pas voté.</p>`;
   switch (etat.phase) {
-    case "preparation":
+    case "preparation": {
+      const liste = lireBrouillon("joueur", code);
+      const complet = liste.length === etat.n;
       return `<div class="carte">
-          <p><strong>Le vote n'est pas encore ouvert.</strong> Vous classerez votre top ${etat.n} parmi ces candidats :</p>
-          ${listeCandidats(etat.candidats)}
+          <h2 class="titre-carte">Préparez votre top ${etat.n}</h2>
+          <p class="doux">Le vote n'est pas encore ouvert, mais vous pouvez déjà classer vos favoris.</p>
+          ${vueTop("joueur", etat.candidats, etat.n, liste)}
+          ${
+            complet
+              ? `<p class="ok">✓ Top prêt : il sera envoyé tout seul à l'ouverture du vote. Vous pourrez encore le modifier jusqu'à la clôture.</p>`
+              : `<p class="doux">Complétez votre top : il sera envoyé tout seul à l'ouverture du vote.</p>`
+          }
         </div>${listeJoueurs}`;
+    }
     case "vote": {
       const liste = lireBrouillon("joueur", code);
       const complet = liste.length === etat.n;
@@ -638,7 +657,8 @@ function corpsJoueur(code, profil, etat) {
 function etatEnvoi(profil, liste, etat) {
   if (profil.refus) return `<p class="erreur">L'organisateur n'a pas accepté ce pronostic${profil.refus === "clos" ? " : le vote est clos" : ""}.</p>`;
   const recu = profil.recu ?? etat.monProno;
-  if (memeListe(recu, liste)) return `<p class="ok">✓ Pronostic reçu par l'organisateur. Vous pouvez le modifier jusqu'à la clôture.</p>`;
+  if (memeListe(recu, liste))
+    return `<p class="ok">✓ ${profil.envoiAuto ? "Votre top préparé a été envoyé à l'ouverture du vote et reçu" : "Pronostic reçu"} par l'organisateur. Vous pouvez le modifier jusqu'à la clôture.</p>`;
   if (memeListe(profil.envoye, liste)) return `<p class="doux">Envoi en cours…</p>`;
   if (recu) return `<p class="erreur">Vous avez modifié votre pronostic : renvoyez-le.</p>`;
   return "";
@@ -681,11 +701,23 @@ function brancherJoueur(code) {
   });
 }
 
+/** À l'ouverture du vote, envoie le top complet préparé avant, s'il n'a encore rien envoyé. */
+function envoiAutomatique(code, profil, etat) {
+  if (etat.phase !== "vote" || !profil.prepare || profil.envoye || etat.monProno) return;
+  if (liaison?.role !== "joueur" || liaison.code !== code || !liaison.objet) return;
+  const liste = lireBrouillon("joueur", code);
+  if (liste.length !== etat.n) return;
+  profil.prepare = false;
+  profil.envoiAuto = true;
+  liaison.objet.envoyerProno(liste);
+}
+
 function actionJoueur(action, code) {
   if (action !== "envoyer-prono") return;
   const etat = lireEtat(store.get(`etat:${code}`));
   const liste = lireBrouillon("joueur", code);
   if (!etat || liste.length !== etat.n || liaison?.role !== "joueur" || !liaison.objet) return;
+  chargerProfil(code).envoiAuto = false;
   liaison.objet.envoyerProno(liste);
   rendre();
 }
@@ -750,7 +782,7 @@ function vueRegles() {
     <ol class="etapes">
       <li>L'organisateur crée la partie et prépare la liste des candidats.</li>
       <li>Les joueurs rejoignent avec le code ou le QR code.</li>
-      <li>Quand l'organisateur ouvre le vote, chacun classe son top N (par exemple le top 5 de Miss France).</li>
+      <li>Quand l'organisateur ouvre le vote, chacun classe son top N (par exemple le top 5 de Miss France). On peut le préparer avant : il part tout seul à l'ouverture du vote.</li>
       <li>L'organisateur ferme le vote au début de l'annonce des résultats, puis saisit le classement réel.</li>
     </ol>
     <h2>Qui gagne ?</h2>
