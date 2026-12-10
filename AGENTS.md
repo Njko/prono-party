@@ -24,6 +24,7 @@ npm start   # serveur local : http://localhost:8000
 | `js/partie.js` | Code de partie, nettoyage et validation des données reçues (module pur) |
 | `js/score.js` | Calcul de l'écart et du classement des joueurs (module pur) |
 | `js/relais.js` | Relais Nostr de mise en relation, repris dans la CSP |
+| `js/turn.js` | Relais TURN Metered (réseaux mobiles 4G/5G) : clé API publique, origine reprise dans la CSP |
 | `vendor/` | Trystero (WebRTC) et qrcode-generator, copiés localement |
 | `css/style.css` | Styles : thème sombre unique, jetons et composants décrits dans `docs/design-system.md` |
 | `tests/` | Tests `node --test` ; `tests/faux-reseau.js` simule Trystero en mémoire pour tester `js/liaison.js` |
@@ -34,7 +35,7 @@ npm start   # serveur local : http://localhost:8000
 
 ## Règles à respecter
 
-- **Pas d'autre domaine contacté** que les relais de `js/relais.js` (et les serveurs STUN du navigateur) : ni CDN, ni police web, ni API, ni analytics. Une dépendance tierce se copie dans `vendor/`.
+- **Pas d'autre domaine contacté** que les relais de `js/relais.js`, le TURN de `js/turn.js` (et les serveurs STUN du navigateur) : ni CDN, ni police web, ni API, ni analytics. Une dépendance tierce se copie dans `vendor/`.
 - **Pas de backend** : l'état reste dans `localStorage` et circule en pair-à-pair, organisateur ↔ joueurs, jamais entre joueurs.
-- **CSP stricte** : pas de `<script>` en ligne, pas d'attribut `style="…"`, pas de `on…=""`. Si la liste des relais change, mettez à jour `js/relais.js` **et** la CSP d'`index.html` (`tests/csp.test.js` le vérifie).
+- **CSP stricte** : pas de `<script>` en ligne, pas d'attribut `style="…"`, pas de `on…=""`. Si la liste des relais ou le TURN change, mettez à jour `js/relais.js` / `js/turn.js` **et** la CSP d'`index.html` (`tests/csp.test.js` le vérifie).
 - **Données reçues** : toujours nettoyées et validées (`js/partie.js`) avant usage ; texte inséré dans le HTML toujours échappé.

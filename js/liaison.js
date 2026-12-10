@@ -13,15 +13,16 @@
 
 import { nettoyerPrenom, jetonValide, lireEtat, BORNES } from "./partie.js";
 import { RELAIS } from "./relais.js";
+import { serveursTurn } from "./turn.js";
 
 export const APP_ID = "njko.github.io/prono-party";
 
 /** Ouverture d'une salle avec Trystero (chargé à la demande) ; le code de la partie sert de mot de passe. */
 export async function rejoindreTrystero(code) {
-  const { joinRoom } = await import("../vendor/trystero.min.js");
+  const [{ joinRoom }, turnConfig] = await Promise.all([import("../vendor/trystero.min.js"), serveursTurn()]);
   return (salle) =>
     joinRoom(
-      { appId: APP_ID, password: code, identity: "none", relayConfig: { urls: RELAIS, warnOnRelayFailure: false } },
+      { appId: APP_ID, password: code, identity: "none", relayConfig: { urls: RELAIS, warnOnRelayFailure: false }, turnConfig },
       `${code}-${salle}`
     );
 }
