@@ -165,6 +165,7 @@ export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = 
       if (ferme) return;
       if (data?.ok && Array.isArray(data.liste)) {
         profil.recu = data.liste.map(String);
+        profil.recuA = Date.now();
         profil.refus = null;
       } else {
         profil.refus = typeof data?.raison === "string" ? data.raison.slice(0, 20) : "refus";

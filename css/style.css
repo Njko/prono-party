@@ -179,6 +179,16 @@ main { max-width: 40rem; margin: 0 auto; padding: 1.75rem 1rem 4rem; outline: no
 }
 main > .actions.collant { margin: 1rem -1rem 0; border-radius: 0; background: linear-gradient(to top, var(--fond) 70%, rgb(12 10 26 / 0)); }
 
+/* Bandeau d'état du pronostic (joueur, pendant le vote) */
+.statut-envoi { display: grid; gap: 0.15rem; padding: 0.7rem 0.9rem; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface-2); }
+.statut-envoi span { color: var(--doux); font-size: 0.9rem; }
+.statut-ok { border-color: rgb(61 220 132 / 0.5); background: rgb(61 220 132 / 0.12); }
+.statut-ok strong { color: var(--succes); }
+.statut-ko { border-color: rgb(255 84 104 / 0.5); background: rgb(255 84 104 / 0.1); }
+.statut-ko strong { color: var(--danger); }
+.statut-attente strong::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.45rem; border-radius: 50%; background: var(--or); animation: pulsation 1s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .statut-attente strong::before { animation: none; } }
+
 /* --- Formulaires -------------------------------------------------------------------------------- */
 label { display: block; font-weight: 700; margin: 1.1rem 0 0.4rem; }
 input[type="text"], input[type="number"], textarea {

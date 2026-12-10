@@ -450,9 +450,9 @@ function ecrireBrouillon(cible, code, liste) {
     profil.brouillon = liste;
     // Gardé aussi par noms : avant le vote, l'organisateur peut encore modifier la liste.
     profil.brouillonNoms = etat ? liste.map((id) => noms.get(id)).filter(Boolean) : null;
-    // Un top préparé avant le vote part tout seul à l'ouverture ; pendant le vote, on attend « Envoyer ».
-    profil.prepare = etat?.phase === "preparation";
     sauverProfil(code, profil);
+    // Pendant le vote, chaque modification d'un top complet part toute seule.
+    if (etat) envoiAutomatique(code, profil, etat, true);
   } else if (cible === "resultat") {
     const partie = chargerPartie(code);
     partie.brouillonResultat = liste;
@@ -633,12 +633,10 @@ function corpsJoueur(code, profil, etat) {
     }
     case "vote": {
       const liste = lireBrouillon("joueur", code);
-      const complet = liste.length === etat.n;
       return `<div class="carte">
           <h2 class="titre-carte">Classez votre top ${etat.n}</h2>
           ${vueTop("joueur", etat.candidats, etat.n, liste)}
           ${etatEnvoi(profil, liste, etat)}
-          <div class="actions collant"><button type="button" class="btn btn-principal" data-action="envoyer-prono" ${complet ? "" : "disabled"}>Envoyer mon pronostic</button></div>
         </div>${listeJoueurs}`;
     }
     case "clos":
@@ -654,14 +652,27 @@ function corpsJoueur(code, profil, etat) {
   }
 }
 
+const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+/** Bandeau collé en bas de l'écran : où en est le pronostic chez l'organisateur. */
 function etatEnvoi(profil, liste, etat) {
-  if (profil.refus) return `<p class="erreur">L'organisateur n'a pas accepté ce pronostic${profil.refus === "clos" ? " : le vote est clos" : ""}.</p>`;
+  const bandeau = (classe, titre, texte) =>
+    `<div class="actions collant"><div class="statut-envoi ${classe}" role="status" aria-live="polite"><strong>${titre}</strong><span>${texte}</span></div></div>`;
+  if (profil.refus)
+    return bandeau("statut-ko", "✕ Non pris en compte", `L'organisateur n'a pas accepté ce pronostic${profil.refus === "clos" ? " : le vote est clos" : ""}.`);
   const recu = profil.recu ?? etat.monProno;
   if (memeListe(recu, liste))
-    return `<p class="ok">✓ ${profil.envoiAuto ? "Votre top préparé a été envoyé à l'ouverture du vote et reçu" : "Pronostic reçu"} par l'organisateur. Vous pouvez le modifier jusqu'à la clôture.</p>`;
-  if (memeListe(profil.envoye, liste)) return `<p class="doux">Envoi en cours…</p>`;
-  if (recu) return `<p class="erreur">Vous avez modifié votre pronostic : renvoyez-le.</p>`;
-  return "";
+    return bandeau(
+      "statut-ok",
+      `✓ Pris en compte par l'organisateur${profil.recu && profil.recuA ? ` à ${heure(profil.recuA)}` : ""}`,
+      "Chaque modification lui est envoyée automatiquement jusqu'à la clôture."
+    );
+  if (memeListe(profil.envoye, liste))
+    return bandeau("statut-attente", "Envoi en cours…", "En attente de la confirmation de l'organisateur.");
+  if (liste.length < etat.n && recu)
+    return bandeau("statut-ko", "Top incomplet", "L'organisateur garde votre dernier pronostic complet. Complétez-le pour envoyer le nouveau.");
+  if (liste.length < etat.n) return bandeau("", `Top ${liste.length}/${etat.n}`, "Il sera envoyé automatiquement dès qu'il sera complet.");
+  return bandeau("statut-attente", "Envoi en attente", "Il partira dès que votre téléphone sera relié à l'organisateur.");
 }
 
 function tableDetail(prono, resultat, noms) {
@@ -701,25 +712,17 @@ function brancherJoueur(code) {
   });
 }
 
-/** À l'ouverture du vote, envoie le top complet préparé avant, s'il n'a encore rien envoyé. */
-function envoiAutomatique(code, profil, etat) {
-  if (etat.phase !== "vote" || !profil.prepare || profil.envoye || etat.monProno) return;
+/**
+ * Envoi sans bouton, pendant le vote, d'un top complet : à chaque modification du joueur (modif),
+ * et à l'ouverture du vote pour un top préparé avant, tant que rien n'a été envoyé ni saisi pour lui.
+ */
+function envoiAutomatique(code, profil, etat, modif = false) {
+  if (etat.phase !== "vote") return;
+  if (!modif && (profil.envoye || etat.monProno)) return;
   if (liaison?.role !== "joueur" || liaison.code !== code || !liaison.objet) return;
   const liste = lireBrouillon("joueur", code);
-  if (liste.length !== etat.n) return;
-  profil.prepare = false;
-  profil.envoiAuto = true;
+  if (liste.length !== etat.n || memeListe(profil.envoye, liste)) return;
   liaison.objet.envoyerProno(liste);
-}
-
-function actionJoueur(action, code) {
-  if (action !== "envoyer-prono") return;
-  const etat = lireEtat(store.get(`etat:${code}`));
-  const liste = lireBrouillon("joueur", code);
-  if (!etat || liste.length !== etat.n || liaison?.role !== "joueur" || !liaison.objet) return;
-  chargerProfil(code).envoiAuto = false;
-  liaison.objet.envoyerProno(liste);
-  rendre();
 }
 
 // --- Écrans simples ----------------------------------------------------------------------------
@@ -782,7 +785,7 @@ function vueRegles() {
     <ol class="etapes">
       <li>L'organisateur crée la partie et prépare la liste des candidats.</li>
       <li>Les joueurs rejoignent avec le code ou le QR code.</li>
-      <li>Quand l'organisateur ouvre le vote, chacun classe son top N (par exemple le top 5 de Miss France). On peut le préparer avant : il part tout seul à l'ouverture du vote.</li>
+      <li>Quand l'organisateur ouvre le vote, chacun classe son top N (par exemple le top 5 de Miss France). On peut le préparer avant : il part tout seul à l'ouverture du vote, puis chaque modification est envoyée automatiquement.</li>
       <li>L'organisateur ferme le vote au début de l'annonce des résultats, puis saisit le classement réel.</li>
     </ol>
     <h2>Qui gagne ?</h2>
@@ -875,7 +878,6 @@ app.addEventListener("click", (e) => {
   const action = bouton.dataset.action;
   if (action.startsWith("top-")) return actionTop(action, bouton, code);
   if (route === "orga") return actionOrga(action, bouton, code);
-  if (route === "rejoindre") return actionJoueur(action, code);
 });
 
 window.addEventListener("hashchange", () => {

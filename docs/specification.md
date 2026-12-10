@@ -22,7 +22,7 @@ La partie passe par quatre phases, toujours dans cet ordre. Seul l'organisateur 
 | Phase | Organisateur | Joueurs |
 | --- | --- | --- |
 | **1. Préparation** | Crée la partie : nom, liste des candidats, taille N du pronostic. Affiche le code et le QR code. | Rejoignent avec le code ou le QR code, saisissent leur prénom, consultent la liste des candidats et peuvent déjà préparer leur top N (gardé sur le téléphone, par noms de candidats : il suit les modifications de la liste). |
-| **2. Vote ouvert** | Ouvre le vote. Voit qui a voté (pas le contenu des pronostics). | Classent leur top N ; peuvent le modifier tant que le vote est ouvert. Un top complet préparé avant l'ouverture est envoyé automatiquement à l'ouverture (ou dès que le téléphone se relie). |
+| **2. Vote ouvert** | Ouvre le vote. Voit qui a voté (pas le contenu des pronostics). | Classent leur top N ; peuvent le modifier tant que le vote est ouvert. Pas de bouton d'envoi : un top complet préparé avant l'ouverture part tout seul à l'ouverture (ou dès que le téléphone se relie), puis chaque modification d'un top complet est envoyée automatiquement. Un top incomplet n'est pas envoyé : l'organisateur garde le dernier complet. |
 | **3. Vote clos** | Ferme le vote au début de l'annonce des résultats (second appui pour confirmer). Les pronostics reçus sont figés. | Voient leur pronostic figé et ceux des autres joueurs. |
 | **4. Résultats** | Saisit le classement réel (top N), puis publie. | Voient le classement des joueurs, le vainqueur et le détail de leurs points. |
 
