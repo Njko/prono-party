@@ -131,6 +131,20 @@ const PHASE_ORGA = {
   resultats: "Résultats publiés.",
 };
 
+const BADGES_PHASE = {
+  preparation: ["badge", "Avant le vote"],
+  vote: ["badge badge-live", "Vote ouvert"],
+  clos: ["badge badge-or", "Vote clos"],
+  resultats: ["badge badge-accent", "Résultats"],
+};
+function badgePhase(phase) {
+  const [classe, texte] = BADGES_PHASE[phase] ?? BADGES_PHASE.preparation;
+  return `<span class="${classe}">${texte}</span>`;
+}
+
+const initiale = (prenom) => esc(([...String(prenom)][0] ?? "?").toUpperCase());
+const avatar = (prenom) => `<span class="avatar" aria-hidden="true">${initiale(prenom)}</span>`;
+
 function vueOrga(code, sousRoute, place) {
   if (!code) {
     location.replace(`#/orga/${nouveauCode()}`);
@@ -147,14 +161,17 @@ function vueOrga(code, sousRoute, place) {
   const votants = joueurs.filter(([k]) => partie.pronostics[k]).length;
   const ouvert = partie.phase === "preparation" || partie.phase === "vote";
   return `
-    <h1>${esc(partie.nom || "Votre partie")}</h1>
-    <p class="phase">${PHASE_ORGA[partie.phase]}</p>
-    ${pastilleOrga(l)}
+    <header class="entete">
+      <p class="surtitre">Organisateur · partie ${esc(code)}</p>
+      <h1>${esc(partie.nom || "Votre partie")}</h1>
+      <div class="statuts">${badgePhase(partie.phase)}${pastilleOrga(l)}</div>
+      <p class="doux">${PHASE_ORGA[partie.phase]}</p>
+    </header>
     ${partie.phase === "clos" || (partie.phase === "resultats" && correction) ? blocResultatOrga(partie) : ""}
     ${partie.phase === "resultats" && !correction ? blocClassement(partie, partie.resultat, null) : ""}
     ${
       ouvert
-        ? `<details class="carte centre" ${partie.phase === "preparation" ? "open" : ""}>
+        ? `<details class="carte billet centre" ${partie.phase === "preparation" ? "open" : ""}>
             <summary>Code de la partie : ${esc(code)}</summary>
             <p class="code-partie">${esc(code)}</p>
             <div class="qr" data-qr="${esc(lienPartie(code))}" role="img" aria-label="QR code pour rejoindre la partie"></div>
@@ -165,7 +182,7 @@ function vueOrga(code, sousRoute, place) {
     <h2>Joueurs (${joueurs.length})${partie.phase === "preparation" ? "" : ` · ${votants} ${votants > 1 ? "ont voté" : "a voté"}`}</h2>
     ${
       joueurs.length
-        ? `<ul class="joueurs">${joueurs.map(([k, j]) => ligneJoueurOrga(partie, Number(k), j, relies)).join("")}</ul>`
+        ? `<ul class="joueurs liste-carte">${joueurs.map(([k, j]) => ligneJoueurOrga(partie, Number(k), j, relies)).join("")}</ul>`
         : `<p class="doux">Personne pour l'instant. Les prénoms apparaîtront ici.</p>`
     }
     ${
@@ -193,7 +210,7 @@ function ligneJoueurOrga(partie, k, j, relies) {
     partie.phase === "vote"
       ? ` <a class="petit-lien" href="#/orga/${esc(partie.code)}/saisie/${k}">${partie.pronostics[k] ? "Modifier" : "Saisir"} son pronostic</a>`
       : "";
-  return `<li><span>${esc(j.prenom)}</span><span class="etat ${relies.has(k) ? "etat-ok" : ""}">${tel}${vote}${saisir}</span></li>`;
+  return `<li><span class="joueur">${avatar(j.prenom)}${esc(j.prenom)}</span><span class="etat ${relies.has(k) ? "etat-ok" : ""}">${tel}${vote}${saisir}</span></li>`;
 }
 
 function actionsOrga(partie) {
@@ -221,7 +238,7 @@ function blocResultatOrga(partie) {
     <section class="carte">
       <h2>Classement réel (top ${partie.n})</h2>
       ${vueTop("resultat", partie.candidats, partie.n, liste)}
-      <div class="actions">
+      <div class="actions collant">
         <button type="button" class="btn btn-principal" data-action="publier" ${complet ? "" : "disabled"}>Publier les résultats</button>
         ${correction ? `<button type="button" class="btn" data-action="annuler-correction">Annuler</button>` : ""}
       </div>
@@ -235,10 +252,11 @@ function vueSaisieOrga(partie, place) {
   }
   const liste = lireBrouillon(`saisie:${place}`, partie.code);
   return `
+    <p class="surtitre">Organisateur · saisie pour un joueur</p>
     <h1>Pronostic de ${esc(prenom)}</h1>
     <p class="doux">Saisie par l'organisateur, par exemple quand le téléphone du joueur n'arrive pas à se relier.</p>
     ${vueTop(`saisie:${place}`, partie.candidats, partie.n, liste)}
-    <div class="actions">
+    <div class="actions collant">
       <button type="button" class="btn btn-principal" data-action="enregistrer-saisie" data-place="${place}" ${liste.length === partie.n ? "" : "disabled"}>Enregistrer</button>
       <a class="btn" href="#/orga/${esc(partie.code)}">Annuler</a>
     </div>`;
@@ -497,20 +515,25 @@ function blocClassement(partie, resultat, maPlace) {
   const premiers = lignes.filter((l) => l.rang === 1).map((l) => partie.joueurs[l.place]?.prenom).filter(Boolean);
   return `
     <section class="carte podium">
-      ${premiers.length ? `<p class="vainqueur">🏆 ${premiers.map(esc).join(" et ")}</p>` : `<p>Personne n'a voté.</p>`}
-      <table>
-        <thead><tr><th>Rang</th><th>Joueur</th><th>Écart</th></tr></thead>
+      ${
+        premiers.length
+          ? `<p class="surtitre centre">${premiers.length > 1 ? "Vainqueurs" : "Vainqueur"}</p>
+             <p class="vainqueur"><span class="trophee" aria-hidden="true">🏆</span>${premiers.map(esc).join(" et ")}</p>`
+          : `<p>Personne n'a voté.</p>`
+      }
+      <table class="tableau-classement">
+        <thead><tr><th>Rang</th><th>Joueur</th><th class="num">Écart</th></tr></thead>
         <tbody>${lignes
           .map(
             (l) =>
-              `<tr class="${l.place === maPlace ? "moi" : ""}"><td>${l.rang}</td><td>${esc(partie.joueurs[l.place]?.prenom ?? "?")}${
-                l.vainqueurTrouve ? ` <span class="doux" title="A trouvé le vainqueur">★</span>` : ""
-              }</td><td>${l.ecart}</td></tr>`
+              `<tr class="${l.place === maPlace ? "moi" : ""} ${l.rang <= 3 ? `rang-${l.rang}` : ""}"><td><span class="rang">${l.rang}</span></td><td>${esc(partie.joueurs[l.place]?.prenom ?? "?")}${
+                l.vainqueurTrouve ? ` <span class="etoile" title="A trouvé le vainqueur">★</span>` : ""
+              }</td><td class="num">${l.ecart}</td></tr>`
           )
           .join("")}</tbody>
       </table>
       <h2>Le vrai classement</h2>
-      <ol>${resultat.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>
+      <ol class="classement-reel">${resultat.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>
     </section>`;
 }
 
@@ -534,8 +557,9 @@ function vueJoueur(code) {
   const profil = chargerProfil(code);
   if (!profil.prenom) {
     return `
+      <p class="surtitre">Partie ${esc(code)}</p>
       <h1>Rejoindre la partie</h1>
-      <p class="doux">Code ${esc(code)}</p>
+      <p class="doux">Votre prénom s'affichera dans la liste des joueurs et au classement.</p>
       <form id="form-prenom" novalidate>
         <label for="prenom">Votre prénom</label>
         <input type="text" id="prenom" maxlength="${BORNES.prenomMax}" autocomplete="given-name" required>
@@ -564,9 +588,12 @@ function vueJoueur(code) {
   );
   const etat = lireEtat(store.get(`etat:${code}`));
   return `
-    <h1>${esc(etat?.nom || `Partie ${code}`)}</h1>
-    <p>Bonjour <strong>${esc(profil.prenom)}</strong> !</p>
-    ${pastilleJoueur(l)}
+    <header class="entete">
+      <p class="surtitre">Joueur · partie ${esc(code)}</p>
+      <h1>${esc(etat?.nom || `Partie ${code}`)}</h1>
+      <div class="statuts">${etat ? badgePhase(etat.phase) : ""}${pastilleJoueur(l)}</div>
+      <p>Bonjour <strong>${esc(profil.prenom)}</strong> !</p>
+    </header>
     ${etat ? corpsJoueur(code, profil, etat) : `<p class="doux">La liste des candidats s'affichera dès que votre téléphone sera relié à l'organisateur.</p>`}`;
 }
 
@@ -574,9 +601,11 @@ function corpsJoueur(code, profil, etat) {
   const joueurs = Object.values(etat.joueurs);
   const noms = nomsCandidats(etat.candidats);
   const maPlace = profil.place;
-  const listeJoueurs = `<h2>Joueurs (${joueurs.length})</h2><p>${joueurs.map((j) => esc(j.prenom)).join(", ")}</p>`;
+  const listeJoueurs = `<h2>Joueurs (${joueurs.length})</h2><ul class="avatars">${joueurs
+    .map((j) => `<li class="${j.aVote ? "a-vote" : ""}">${avatar(j.prenom)}${esc(j.prenom)}</li>`)
+    .join("")}</ul>`;
   const monProno = (liste) =>
-    liste ? `<ol>${liste.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>` : `<p>Vous n'avez pas voté.</p>`;
+    liste ? `<ol class="classement-reel">${liste.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>` : `<p>Vous n'avez pas voté.</p>`;
   switch (etat.phase) {
     case "preparation":
       return `<div class="carte">
@@ -587,14 +616,14 @@ function corpsJoueur(code, profil, etat) {
       const liste = lireBrouillon("joueur", code);
       const complet = liste.length === etat.n;
       return `<div class="carte">
-          <p class="phase">Le vote est ouvert : classez votre top ${etat.n}.</p>
+          <h2 class="titre-carte">Classez votre top ${etat.n}</h2>
           ${vueTop("joueur", etat.candidats, etat.n, liste)}
           ${etatEnvoi(profil, liste, etat)}
-          <div class="actions"><button type="button" class="btn btn-principal" data-action="envoyer-prono" ${complet ? "" : "disabled"}>Envoyer mon pronostic</button></div>
+          <div class="actions collant"><button type="button" class="btn btn-principal" data-action="envoyer-prono" ${complet ? "" : "disabled"}>Envoyer mon pronostic</button></div>
         </div>${listeJoueurs}`;
     }
     case "clos":
-      return `<p class="phase">Le vote est clos. Place aux résultats !</p>
+      return `<p class="annonce">Le vote est clos. Place aux résultats !</p>
         <div class="carte"><h2>Votre pronostic</h2>${monProno(etat.monProno)}</div>
         ${blocPronostics(etat, null)}`;
     case "resultats":
@@ -668,15 +697,23 @@ function vueAccueil() {
   const partie = orga && chargerPartie(orga);
   const joueur = store.get("joueur:dernier");
   return `
-    <h1>Prono Party</h1>
-    <p>Pronostics entre amis pendant l'Eurovision ou Miss France. Chacun classe son top, l'appli désigne le pronostic le plus proche du résultat.</p>
-    <div class="actions">
-      <a class="btn btn-principal" href="#/orga">Organiser une partie</a>
-      <a class="btn" href="#/rejoindre">Rejoindre une partie</a>
-    </div>
+    <section class="accroche">
+      <p class="surtitre">Eurovision · Miss France · entre amis</p>
+      <h1>Faites vos pronos, <span class="surligne">la soirée commence.</span></h1>
+      <p>Chacun classe son top sur son téléphone. À l'annonce des résultats, l'appli désigne le pronostic le plus proche.</p>
+      <div class="actions">
+        <a class="btn btn-principal btn-grand" href="#/orga">Organiser une partie</a>
+        <a class="btn btn-grand" href="#/rejoindre">Rejoindre une partie</a>
+      </div>
+    </section>
+    <ol class="etapes">
+      <li><strong>L'organisateur crée la partie</strong><span>Il choisit les candidats et la taille du top.</span></li>
+      <li><strong>Les amis rejoignent</strong><span>Avec un QR code, sans compte ni installation.</span></li>
+      <li><strong>Chacun classe son top</strong><span>Jusqu'à la clôture du vote, puis place au verdict.</span></li>
+    </ol>
     ${
       partie || joueur
-        ? `<h2>Reprendre</h2><div class="actions">
+        ? `<h2>Reprendre</h2><div class="actions reprendre">
             ${partie ? `<a class="btn" href="#/orga/${esc(orga)}">Ma partie « ${esc(partie.nom || orga)} » (organisateur)</a>` : ""}
             ${joueur ? `<a class="btn" href="#/rejoindre/${esc(joueur)}">La partie ${esc(joueur)} (joueur)</a>` : ""}
           </div>`
@@ -686,8 +723,10 @@ function vueAccueil() {
 
 function vueSaisieCode() {
   return `
+    <p class="surtitre">Joueur</p>
     <h1>Rejoindre une partie</h1>
-    <form id="form-code" novalidate>
+    <p class="doux">Scannez le QR code de l'organisateur, ou tapez le code affiché sur son écran.</p>
+    <form id="form-code" class="carte" novalidate>
       <label for="code">Code de la partie</label>
       <input type="text" id="code" class="code-saisie" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" required>
       <p class="erreur" id="erreur-code" hidden>Ce code n'est pas valide : il fait 6 caractères.</p>
@@ -706,8 +745,9 @@ function brancherSaisieCode() {
 
 function vueRegles() {
   return `
+    <p class="surtitre">Comment on joue</p>
     <h1>Règles</h1>
-    <ol>
+    <ol class="etapes">
       <li>L'organisateur crée la partie et prépare la liste des candidats.</li>
       <li>Les joueurs rejoignent avec le code ou le QR code.</li>
       <li>Quand l'organisateur ouvre le vote, chacun classe son top N (par exemple le top 5 de Miss France).</li>
@@ -716,7 +756,7 @@ function vueRegles() {
     <h2>Qui gagne ?</h2>
     <p>Pour chaque candidat de votre top, on compte l'écart entre la place que vous aviez prévue et sa vraie place. Un candidat absent du vrai top compte comme s'il était juste après le dernier. <strong>Le plus petit écart total gagne.</strong> À égalité, passe devant celui qui a trouvé le vainqueur.</p>
     <div class="carte">
-      <p>Exemple, top 3, résultat réel : A, B, C.</p>
+      <p class="titre-carte">Exemple, top 3, résultat réel : A, B, C.</p>
       <table>
         <thead><tr><th>Pronostic</th><th>Écarts</th><th>Total</th></tr></thead>
         <tbody>

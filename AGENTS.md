@@ -25,7 +25,7 @@ npm start   # serveur local : http://localhost:8000
 | `js/score.js` | Calcul de l'écart et du classement des joueurs (module pur) |
 | `js/relais.js` | Relais Nostr de mise en relation, repris dans la CSP |
 | `vendor/` | Trystero (WebRTC) et qrcode-generator, copiés localement |
-| `css/style.css` | Styles (clair et sombre) |
+| `css/style.css` | Styles : thème sombre unique, jetons et composants décrits dans `docs/design-system.md` |
 | `tests/` | Tests `node --test` ; `tests/faux-reseau.js` simule Trystero en mémoire pour tester `js/liaison.js` |
 
 ### Routes
