@@ -1,0 +1,16 @@
+{
+  "name": "Prono Party",
+  "short_name": "Prono Party",
+  "description": "Pronostics entre amis pendant l'Eurovision ou Miss France.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "background_color": "#0c0a1a",
+  "theme_color": "#0c0a1a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
