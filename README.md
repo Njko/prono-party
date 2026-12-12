@@ -20,6 +20,8 @@ Il n'y a **aucun serveur à nous** : toute la partie vit dans le navigateur de l
 
 ### La liaison entre les téléphones
 
+![Schéma de la mise en relation](docs/mise-en-relation.svg)
+
 Les téléphones se relient à l'organisateur en **pair-à-pair (WebRTC)**, avec la bibliothèque [Trystero](https://github.com/dmotz/trystero) copiée dans `vendor/`. Trois sortes de serveurs tiers interviennent, aucun ne voit le contenu de la partie :
 
 | Étape | Qui | À quoi ça sert |

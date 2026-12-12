@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 500" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#475569"/></marker>
+    <marker id="fv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#15803d"/></marker>
+    <marker id="fo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#c2410c"/></marker>
+  </defs>
+  <rect width="720" height="500" fill="#ffffff"/>
+  <text x="360" y="28" text-anchor="middle" font-size="17" font-weight="700" fill="#0f172a">Prono Party : mise en relation de l'organisateur et des joueurs</text>
+
+  <!-- GitHub Pages -->
+  <rect x="270" y="46" width="180" height="50" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="360" y="67" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">GitHub Pages</text>
+  <text x="360" y="85" text-anchor="middle" font-size="11.5" fill="#475569">0. sert le site (HTML/JS)</text>
+
+  <!-- Nostr -->
+  <rect x="260" y="122" width="200" height="56" rx="8" fill="#fef3c7" stroke="#d97706"/>
+  <text x="360" y="144" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Relais Nostr publics</text>
+  <text x="360" y="163" text-anchor="middle" font-size="11.5" fill="#475569">1. se trouver (code de la partie)</text>
+
+  <!-- Hôte -->
+  <rect x="30" y="200" width="180" height="76" rx="10" fill="#ede9fe" stroke="#7c3aed"/>
+  <text x="120" y="228" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Organisateur</text>
+  <text x="120" y="247" text-anchor="middle" font-size="11.5" fill="#475569">navigateur, fait autorité</text>
+  <text x="120" y="263" text-anchor="middle" font-size="11.5" fill="#475569">état dans localStorage</text>
+
+  <!-- Joueurs -->
+  <rect x="510" y="200" width="180" height="76" rx="10" fill="#ccfbf1" stroke="#0d9488"/>
+  <text x="600" y="228" text-anchor="middle" font-size="15" font-weight="700" fill="#0f172a">Joueurs</text>
+  <text x="600" y="247" text-anchor="middle" font-size="11.5" fill="#475569">téléphones (Wi-Fi, 4G, 5G)</text>
+  <text x="600" y="263" text-anchor="middle" font-size="11.5" fill="#475569">une salle par joueur</text>
+
+  <!-- STUN -->
+  <rect x="270" y="300" width="180" height="50" rx="8" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="360" y="321" text-anchor="middle" font-size="14" font-weight="600" fill="#0f172a">Serveurs STUN</text>
+  <text x="360" y="339" text-anchor="middle" font-size="11.5" fill="#475569">2. « quelle est mon adresse ? »</text>
+
+  <!-- TURN -->
+  <rect x="220" y="384" width="280" height="66" rx="8" fill="#ffedd5" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="360" y="406" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Relais TURN Metered</text>
+  <text x="360" y="424" text-anchor="middle" font-size="11.5" fill="#475569">3b. si le direct échoue (NAT 4G/5G)</text>
+  <text x="360" y="440" text-anchor="middle" font-size="11.5" fill="#475569">gratuit 500 Mo/mois, chiffré de bout en bout</text>
+
+  <!-- flèches -->
+  <path d="M300 96 L150 198" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <path d="M420 96 L570 198" stroke="#94a3b8" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <path d="M210 214 L262 172" stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <path d="M510 214 L458 172" stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <path d="M190 276 L272 312" stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <path d="M530 276 L448 312" stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#f)"/>
+  <path d="M214 238 L506 238" stroke="#15803d" stroke-width="3" fill="none" marker-start="url(#fv)" marker-end="url(#fv)"/>
+  <text x="360" y="230" text-anchor="middle" font-size="12" font-weight="600" fill="#15803d">3a. WebRTC direct</text>
+  <text x="360" y="256" text-anchor="middle" font-size="11" fill="#15803d">pronos, état, résultats</text>
+  <path d="M90 278 L90 417 L218 417" stroke="#c2410c" stroke-width="2.5" stroke-dasharray="7 4" fill="none" marker-end="url(#fo)"/>
+  <path d="M630 278 L630 417 L502 417" stroke="#c2410c" stroke-width="2.5" stroke-dasharray="7 4" fill="none" marker-end="url(#fo)"/>
+
+  <text x="360" y="482" text-anchor="middle" font-size="11.5" fill="#475569">Le navigateur choisit seul : direct (3a) s'il passe, sinon le relais TURN (3b). Aucun serveur ne voit le contenu de la partie.</text>
+</svg>
