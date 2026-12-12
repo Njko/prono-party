@@ -30,6 +30,12 @@ export function nettoyerPrenom(saisie) {
     .slice(0, BORNES.prenomMax);
 }
 
+/** Deux prénoms identiques aux majuscules, accents et espaces près (« Raton 🦝 » = « raton🦝 »). */
+export function memePrenom(a, b) {
+  const cle = (p) => nettoyerPrenom(p).normalize("NFD").replace(/[\u0300-\u036f\s]/g, "").toLocaleLowerCase("fr");
+  return cle(a) !== "" && cle(a) === cle(b);
+}
+
 /**
  * Pronostic reçu d'un téléphone : N identifiants de candidats existants et distincts.
  * Renvoie la liste nettoyée, ou null si le pronostic n'est pas recevable.

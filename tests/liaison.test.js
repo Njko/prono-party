@@ -184,3 +184,28 @@ test("hors reprise, une place demandée par un jeton inconnu n'est pas accordée
   assert.equal(partie.joueurs[3].prenom, "Max");
   joueur.fermer();
 });
+
+test("un second navigateur avec le même prénom retrouve la place du joueur au lieu d'en créer une", async () => {
+  const { partie, orga, joueur } = preparer();
+  const raton = joueur("Raton 🦝");
+  await attendre();
+  const autre = joueur("raton🦝");
+  await attendre();
+  assert.equal(Object.keys(partie.joueurs).length, 1);
+  assert.equal(autre.profil.place, raton.profil.place);
+  assert.deepEqual(orga.relies(), new Set([raton.profil.place]));
+  // L'ancien navigateur garde sa place lui aussi.
+  raton.l.fermer();
+  const retour = joueur("Raton 🦝", { jeton: raton.profil.jeton, prenom: "Raton 🦝" });
+  await attendre();
+  assert.equal(retour.profil.place, raton.profil.place);
+  assert.equal(Object.keys(partie.joueurs).length, 1);
+});
+
+test("un prénom différent obtient toujours sa propre place", async () => {
+  const { partie, joueur } = preparer();
+  joueur("Léa");
+  joueur("Léo");
+  await attendre();
+  assert.equal(Object.keys(partie.joueurs).length, 2);
+});

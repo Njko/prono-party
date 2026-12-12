@@ -16,7 +16,7 @@
 // `rejoindre(salle)` ouvre une salle (Trystero en vrai, un faux réseau dans les tests) et renvoie un
 // objet { makeAction(nom) → { send(données, { target }), onMessage(fn) }, onPeerJoin, onPeerLeave, leave }.
 
-import { nettoyerPrenom, jetonValide, lireEtat, BORNES } from "./partie.js";
+import { nettoyerPrenom, jetonValide, lireEtat, memePrenom, BORNES } from "./partie.js";
 import { RELAIS } from "./relais.js";
 import { serveursTurn } from "./turn.js";
 
@@ -70,7 +70,12 @@ export function liaisonOrga({
     if (ferme || !jetonValide(data?.jeton)) return;
     const prenom = nettoyerPrenom(data?.prenom);
     if (!prenom) return;
-    let n = Object.keys(partie.joueurs).find((k) => partie.joueurs[k].jeton === data.jeton);
+    const aCeJeton = (j) => j.jeton === data.jeton || (Array.isArray(j.jetons) && j.jetons.includes(data.jeton));
+    let n = Object.keys(partie.joueurs).find((k) => aCeJeton(partie.joueurs[k]));
+    // Même prénom qu'un joueur déjà inscrit avec un téléphone, mais jeton inconnu : c'est en général la
+    // même personne sur un autre navigateur (lien rouvert ailleurs, navigation privée). Elle retrouve sa
+    // place au lieu d'en créer une seconde ; son nouveau jeton s'ajoute aux anciens.
+    const homonyme = n ? undefined : Object.keys(partie.joueurs).find((k) => partie.joueurs[k].jeton && memePrenom(partie.joueurs[k].prenom, prenom));
     const demandee = Number(data?.place);
     const libre = (k) => !partie.joueurs[k] || !partie.joueurs[k].jeton;
     if (n) {
@@ -80,6 +85,10 @@ export function liaisonOrga({
       // Partie récupérée : le téléphone reprend la place que lui avait donnée l'ancien organisateur.
       n = demandee;
       partie.joueurs[n] = { prenom, jeton: data.jeton };
+    } else if (homonyme) {
+      n = Number(homonyme);
+      const j = partie.joueurs[n];
+      j.jetons = [...new Set([...(Array.isArray(j.jetons) ? j.jetons : []), data.jeton])].slice(-5);
     } else {
       const prises = Object.keys(partie.joueurs).map(Number);
       if (prises.length >= BORNES.joueursMax) return envoyer(place, { plein: true }, pair);

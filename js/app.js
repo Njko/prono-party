@@ -1,6 +1,6 @@
 // Écrans et routeur (fragment d'URL « #/… »). Voir docs/specification.md.
 
-import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, nouveauJeton, lireEtat, validerPronostic, reporterBrouillon, BORNES, PHASES } from "./partie.js";
+import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, memePrenom, nouveauJeton, lireEtat, validerPronostic, reporterBrouillon, BORNES, PHASES } from "./partie.js";
 import { classement, detail, heureEnTete } from "./score.js";
 import { MODELES } from "./modeles.js";
 import { liaisonOrga, liaisonJoueur, rejoindreTrystero } from "./liaison.js";
@@ -527,7 +527,8 @@ function brancherOrga(code) {
     const champ = document.getElementById("sans-tel");
     const prenom = nettoyerPrenom(champ.value);
     const prises = Object.keys(partie.joueurs).map(Number);
-    const probleme = !prenom ? "Indiquez un prénom." : prises.length >= BORNES.joueursMax ? `La partie est complète (${BORNES.joueursMax} joueurs).` : null;
+    const pris = Object.values(partie.joueurs).some((j) => memePrenom(j.prenom, prenom));
+    const probleme = !prenom ? "Indiquez un prénom." : pris ? "Ce prénom est déjà dans la partie." : prises.length >= BORNES.joueursMax ? `La partie est complète (${BORNES.joueursMax} joueurs).` : null;
     signalerErreur(champ, document.getElementById("erreur-sans-tel"), probleme);
     if (probleme) return;
     partie.joueurs[prises.length ? Math.max(...prises) + 1 : 1] = { prenom };
