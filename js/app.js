@@ -302,6 +302,10 @@ function vueOrga(code, sousRoute, place) {
             <p class="code-partie">${esc(code)}</p>
             <div class="qr" data-qr="${esc(lienPartie(code))}" role="img" aria-label="QR code pour rejoindre la partie"></div>
             <p class="doux">Les joueurs scannent ce QR code, ou tapent le code dans « Rejoindre une partie ».</p>
+            <div class="actions centre">
+              <button type="button" class="btn" data-action="partager-lien">${"share" in navigator ? "Partager le lien de la partie" : "Copier le lien de la partie"}</button>
+            </div>
+            <p class="doux" data-annonce="partage">${partageFait ? esc(partageFait) : ""}</p>
           </details>`
         : ""
     }
@@ -526,10 +530,39 @@ function brancherOrga(code) {
   });
 }
 
+let partageFait = ""; // message affiché après une copie du lien
+
+/** Lien de la partie : feuille de partage du téléphone (messages, AirDrop, Quick Share…), sinon presse-papiers. */
+async function partagerLien(partie) {
+  const url = lienPartie(partie.code);
+  const texte = `Rejoins ma partie de pronostics « ${partie.nom || "Prono Party"} » : code ${partie.code}`;
+  if ("share" in navigator) {
+    try {
+      await navigator.share({ title: "Prono Party", text: texte, url });
+    } catch {
+      /* partage annulé */
+    }
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    partageFait = "Lien copié : collez-le dans un message.";
+  } catch {
+    partageFait = `Lien à copier : ${url}`;
+  }
+  rendre();
+  setTimeout(() => {
+    partageFait = "";
+    rendre();
+  }, 6000);
+}
+
 function actionOrga(action, bouton, code) {
   const partie = chargerPartie(code);
   if (!partie) return;
   switch (action) {
+    case "partager-lien":
+      return partagerLien(partie);
     case "modifier":
       edition = true;
       return rendre();
