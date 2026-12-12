@@ -45,7 +45,13 @@
 
 /* --- Base --------------------------------------------------------------------------------------- */
 * { box-sizing: border-box; }
-html { background: var(--fond); }
+html {
+  background: var(--fond);
+  /* Hauteurs de la barre du haut et des bandeaux collés (js/app.js, ajusterCollants) : un élément qui
+     reçoit le focus n'est jamais caché dessous (WCAG 2.4.11). */
+  scroll-padding-top: calc(var(--marge-haut, 0px) + 0.5rem);
+  scroll-padding-bottom: calc(var(--marge-bas, 0px) + 0.5rem);
+}
 body {
   margin: 0;
   min-height: 100vh;
@@ -177,6 +183,8 @@ main { max-width: 40rem; margin: 0 auto; padding: 1.75rem 1rem 4rem; outline: no
   background: linear-gradient(to top, var(--surface) 70%, rgb(22 19 44 / 0));
   border-radius: 0 0 var(--rayon-l) var(--rayon-l);
 }
+/* Trop haut pour l'écran (gros caractères) : le bandeau reprend sa place dans la page. */
+.actions.collant.libre { position: static; }
 main > .actions.collant { margin: 1rem -1rem 0; border-radius: 0; background: linear-gradient(to top, var(--fond) 70%, rgb(12 10 26 / 0)); }
 
 /* Bandeau d'état du pronostic (joueur, pendant le vote) */
@@ -497,3 +505,17 @@ tr.moi td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 main:focus, main:focus-visible { outline: none; }
 td + td { white-space: nowrap; }
 .pronos .doux { color: var(--tres-doux); font-size: 0.85em; font-variant-numeric: tabular-nums; }
+
+/* --- Fenêtre de confirmation (clôture du vote) ------------------------------------------------- */
+.dialogue {
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.25rem 1.25rem 0.25rem;
+  color: var(--texte);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon-l);
+  box-shadow: var(--ombre);
+}
+.dialogue::backdrop { background: rgb(12 10 26 / 0.75); }
+.dialogue h2 { margin-top: 0; }
+.dialogue .actions { grid-template-columns: 1fr 1fr; margin: 1.25rem 0 1rem; }

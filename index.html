@@ -21,6 +21,14 @@
     <noscript><p>Prono Party a besoin de JavaScript.</p></noscript>
   </main>
   <div class="sr-only" id="annonce" aria-live="polite"></div>
+  <dialog id="confirmer-cloture" class="dialogue" aria-labelledby="cloture-titre" aria-describedby="cloture-texte">
+    <h2 id="cloture-titre">Fermer le vote ?</h2>
+    <p id="cloture-texte">Les pronostics seront figés : plus personne ne pourra modifier son top.</p>
+    <div class="actions">
+      <button type="button" class="btn" id="cloture-non" autofocus>Annuler</button>
+      <button type="button" class="btn btn-danger" id="cloture-oui">Fermer</button>
+    </div>
+  </dialog>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

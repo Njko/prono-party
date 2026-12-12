@@ -63,7 +63,6 @@ function assurerLiaison(role, code, demarrer) {
 
 let edition = false; // formulaire de la partie ouvert sur une partie existante
 let correction = false; // résultat publié en cours de correction
-let confirmation = null; // action à confirmer d'un second appui (« fermer-vote »)
 const brouillonsSaisie = new Map(); // place → pronostic saisi par l'organisateur pour un joueur
 
 // Une seule copie en mémoire par partie : la liaison et les écrans modifient le même objet.
@@ -197,9 +196,9 @@ const BADGES_PHASE = {
   clos: ["badge badge-or", "Vote clos"],
   resultats: ["badge badge-accent", "Résultats"],
 };
-function badgePhase(phase) {
+function badgePhase(phase, annonce = false) {
   const [classe, texte] = BADGES_PHASE[phase] ?? BADGES_PHASE.preparation;
-  return `<span class="${classe}">${texte}</span>`;
+  return `<span class="${classe}"${annonce ? ' data-annonce="phase"' : ""}>${texte}</span>`;
 }
 
 const initiale = (prenom) => esc(([...String(prenom)][0] ?? "?").toUpperCase());
@@ -229,7 +228,7 @@ function vueOrga(code, sousRoute, place) {
       <p class="surtitre">Organisateur · partie ${esc(code)}</p>
       <h1>${esc(partie.nom || "Votre partie")}</h1>
       <div class="statuts">${badgePhase(partie.phase)}${pastilleOrga(l)}</div>
-      <p class="doux">${PHASE_ORGA[partie.phase]}</p>
+      <p class="doux" data-annonce="phase">${PHASE_ORGA[partie.phase]}</p>
       ${
         sauvegardeKo
           ? `<div class="statut-envoi statut-ko" role="alert"><strong>Vos votes ne sont pas sauvegardés sur cet appareil</strong><span>Ne fermez pas et ne rechargez pas cette page : tout serait perdu. Le navigateur refuse l'enregistrement (navigation privée ou stockage plein).</span></div>`
@@ -248,7 +247,7 @@ function vueOrga(code, sousRoute, place) {
           </details>`
         : ""
     }
-    <h2>Joueurs (${joueurs.length})${partie.phase === "preparation" ? "" : ` · ${votants} ${votants > 1 ? "ont voté" : "a voté"}`}</h2>
+    <h2 data-annonce="joueurs">Joueurs (${joueurs.length})${partie.phase === "preparation" ? "" : ` · ${votants} ${votants > 1 ? "ont voté" : "a voté"}`}</h2>
     ${
       joueurs.length
         ? `<ul class="joueurs liste-carte">${joueurs.map(([k, j]) => ligneJoueurOrga(partie, Number(k), j, relies)).join("")}</ul>`
@@ -262,6 +261,7 @@ function vueOrga(code, sousRoute, place) {
               <input type="text" id="sans-tel" maxlength="${BORNES.prenomMax}" placeholder="Prénom">
               <button type="submit" class="btn">Ajouter</button>
             </div>
+            <p class="erreur" id="erreur-sans-tel" hidden></p>
           </form>`
         : ""
     }
@@ -288,10 +288,7 @@ function actionsOrga(partie) {
       return `<button type="button" class="btn" data-action="modifier">Modifier la partie</button>
         <button type="button" class="btn btn-principal" data-action="ouvrir-vote">Ouvrir le vote</button>`;
     case "vote":
-      return confirmation === "fermer-vote"
-        ? `<button type="button" class="btn btn-danger" data-action="fermer-vote">Confirmer : fermer le vote</button>
-           <p class="doux">Les pronostics seront figés. Appuyez à nouveau pour confirmer.</p>`
-        : `<button type="button" class="btn btn-principal" data-action="fermer-vote">Fermer le vote</button>
+      return `<button type="button" class="btn btn-principal" data-action="fermer-vote">Fermer le vote</button>
            <p class="doux">Fermez le vote au début de l'annonce des résultats.</p>`;
     case "resultats":
       return correction ? "" : `<button type="button" class="btn" data-action="corriger">Corriger le résultat</button>`;
@@ -335,7 +332,7 @@ function pastilleOrga(l) {
   if (l.erreur) return `<p class="pastille pastille-ko">La liaison n'a pas pu démarrer. Rechargez la page.</p>`;
   if (!l.objet) return `<p class="pastille">Connexion au réseau…</p>`;
   const n = l.objet.relies().size;
-  return `<p class="pastille ${n ? "pastille-ok" : ""}">${n ? pluriel(n, "téléphone relié", "téléphones reliés") : "Aucun téléphone relié"}</p>`;
+  return `<p class="pastille ${n ? "pastille-ok" : ""}" data-annonce="liaison">${n ? pluriel(n, "téléphone relié", "téléphones reliés") : "Aucun téléphone relié"}</p>`;
 }
 
 function listeCandidats(candidats) {
@@ -358,7 +355,7 @@ function vuePreparation(code, partie) {
       <label for="nom">Nom de la partie</label>
       <input type="text" id="nom" maxlength="${BORNES.nomMax}" value="${esc(nom)}" placeholder="Eurovision chez Nico">
       <label for="candidats">Candidats, un par ligne</label>
-      <textarea id="candidats" rows="12" spellcheck="false">${esc(texte)}</textarea>
+      <textarea id="candidats" rows="12" spellcheck="false" aria-describedby="compte">${esc(texte)}</textarea>
       <p class="doux" id="compte" aria-live="polite"></p>
       <label for="n">Taille du top à pronostiquer</label>
       <input type="number" id="n" min="1" max="${BORNES.nMax}" value="${n}" inputmode="numeric">
@@ -398,8 +395,7 @@ function brancherPreparation(code) {
     const candidats = lireCandidats(champ("candidats").value);
     const erreur = champ("erreur");
     if (candidats.length < BORNES.candidatsMin) {
-      erreur.textContent = `Il faut au moins ${BORNES.candidatsMin} candidats.`;
-      erreur.hidden = false;
+      signalerErreur(champ("candidats"), erreur, `Il faut au moins ${BORNES.candidatsMin} candidats.`);
       return;
     }
     const partie = chargerPartie(code) ?? { code, phase: "preparation", joueurs: {}, pronostics: {}, enTete: {}, resultat: null };
@@ -416,10 +412,15 @@ function brancherOrga(code) {
   document.getElementById("form-sans-tel")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const partie = chargerPartie(code);
-    const prenom = nettoyerPrenom(document.getElementById("sans-tel").value);
+    const champ = document.getElementById("sans-tel");
+    const prenom = nettoyerPrenom(champ.value);
     const prises = Object.keys(partie.joueurs).map(Number);
-    if (!prenom || prises.length >= BORNES.joueursMax) return;
+    const probleme = !prenom ? "Indiquez un prénom." : prises.length >= BORNES.joueursMax ? `La partie est complète (${BORNES.joueursMax} joueurs).` : null;
+    signalerErreur(champ, document.getElementById("erreur-sans-tel"), probleme);
+    if (probleme) return;
     partie.joueurs[prises.length ? Math.max(...prises) + 1 : 1] = { prenom };
+    champ.value = ""; // sinon le nouveau rendu remettrait le prénom tapé
+    annoncer(`Joueur ajouté : ${prenom}.`);
     changerPartie(partie);
   });
 }
@@ -427,7 +428,6 @@ function brancherOrga(code) {
 function actionOrga(action, bouton, code) {
   const partie = chargerPartie(code);
   if (!partie) return;
-  if (action !== "fermer-vote") confirmation = null;
   switch (action) {
     case "modifier":
       edition = true;
@@ -438,19 +438,7 @@ function actionOrga(action, bouton, code) {
       return changerPartie(partie);
     case "fermer-vote":
       if (partie.phase !== "vote") return;
-      if (confirmation !== "fermer-vote") {
-        confirmation = "fermer-vote";
-        setTimeout(() => {
-          if (confirmation === "fermer-vote") {
-            confirmation = null;
-            rendre();
-          }
-        }, 5000);
-        return rendre();
-      }
-      confirmation = null;
-      partie.phase = "clos";
-      return changerPartie(partie);
+      return demanderCloture(code);
     case "publier": {
       const liste = lireBrouillon("resultat", code);
       if (liste.length !== partie.n || (partie.phase !== "clos" && partie.phase !== "resultats")) return;
@@ -480,6 +468,28 @@ function actionOrga(action, bouton, code) {
     }
   }
 }
+
+// Clôture du vote : confirmée dans une fenêtre modale, sans délai (un second appui chronométré était
+// difficile à retrouver au clavier ou au lecteur d'écran). Échap ou « Annuler » rendent le focus au bouton.
+const dialogueCloture = document.getElementById("confirmer-cloture");
+let codeCloture = null;
+function demanderCloture(code) {
+  codeCloture = code;
+  dialogueCloture.returnValue = "";
+  dialogueCloture.showModal();
+}
+document.getElementById("cloture-non").addEventListener("click", () => dialogueCloture.close("non"));
+document.getElementById("cloture-oui").addEventListener("click", () => dialogueCloture.close("oui"));
+dialogueCloture.addEventListener("close", () => {
+  const partie = codeCloture && chargerPartie(codeCloture);
+  if (dialogueCloture.returnValue === "oui" && partie?.phase === "vote") {
+    partie.phase = "clos";
+    changerPartie(partie);
+    app.focus({ preventScroll: true });
+    return;
+  }
+  app.querySelector('[data-action="fermer-vote"]')?.focus();
+});
 
 // L'écran de l'organisateur ne doit pas se mettre en veille : la liaison s'arrêterait.
 let verrou = null;
@@ -535,12 +545,12 @@ function vueTop(cible, candidats, n, liste) {
   const nom = new Map(candidats.map((c) => [c.id, c.nom]));
   const plein = liste.length >= n;
   const bouton = (action, i, signe, libelle, inactif) =>
-    `<button type="button" class="mini" data-action="${action}" data-cible="${esc(cible)}" data-i="${i}" aria-label="${esc(libelle)}" ${inactif ? "disabled" : ""}>${signe}</button>`;
+    `<button type="button" class="mini" data-action="${action}" data-cible="${esc(cible)}" data-i="${i}" data-id="${esc(liste[i])}" aria-label="${esc(libelle)}" ${inactif ? "disabled" : ""}>${signe}</button>`;
   const places = Array.from({ length: n }, (_, i) => {
     const id = liste[i];
     if (!id) return `<li class="top-libre">Place libre</li>`;
     const c = nom.get(id);
-    return `<li><span class="top-nom">${esc(c)}</span><span class="top-actions">
+    return `<li><span class="top-nom" data-id="${esc(id)}">${esc(c)}</span><span class="top-actions">
         ${bouton("top-monter", i, "↑", `Monter ${c}`, i === 0)}
         ${bouton("top-descendre", i, "↓", `Descendre ${c}`, i === liste.length - 1)}
         ${bouton("top-retirer", i, "✕", `Retirer ${c}`, false)}
@@ -563,8 +573,19 @@ function actionTop(action, bouton, code) {
   if (action === "top-retirer") liste.splice(i, 1);
   if (action === "top-monter" && i > 0) [liste[i - 1], liste[i]] = [liste[i], liste[i - 1]];
   if (action === "top-descendre" && i < liste.length - 1) [liste[i + 1], liste[i]] = [liste[i], liste[i + 1]];
-  ecrireBrouillon(cible, code, [...new Set(liste)]);
+  const propre = [...new Set(liste)];
+  ecrireBrouillon(cible, code, propre);
+  const nom = nomCandidat(bouton.dataset.id, bouton);
+  const place = propre.indexOf(bouton.dataset.id);
+  annoncer(place < 0 ? `${nom} : hors du top.` : `${nom} : ${ordinal(place + 1)} place.`);
   rendre();
+}
+
+const ordinal = (n) => (n === 1 ? "1re" : `${n}e`);
+/** Nom affiché d'un candidat, lu sur sa tuile ou dans sa ligne du top (avant le nouveau rendu). */
+function nomCandidat(id, bouton) {
+  if (bouton.classList.contains("choix-btn")) return bouton.textContent.trim();
+  return app.querySelector(`.top-nom[data-id="${CSS.escape(id)}"]`)?.textContent.trim() ?? "";
 }
 
 // --- Pronostics et classement (joueur, organisateur) ---------------------------------------------
@@ -685,7 +706,7 @@ function vueJoueur(code) {
     <header class="entete">
       <p class="surtitre">Joueur · partie ${esc(code)}</p>
       <h1>${esc(etat?.nom || `Partie ${code}`)}</h1>
-      <div class="statuts">${etat ? badgePhase(etat.phase) : ""}${pastilleJoueur(l)}</div>
+      <div class="statuts">${etat ? badgePhase(etat.phase, true) : ""}${pastilleJoueur(l)}</div>
       <p>Bonjour <strong>${esc(profil.prenom)}</strong> !</p>
     </header>
     ${etat ? corpsJoueur(code, profil, etat) : `<p class="doux">La liste des candidats s'affichera dès que votre téléphone sera relié à l'organisateur.</p>`}`;
@@ -740,8 +761,9 @@ const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", 
 
 /** Bandeau collé en bas de l'écran : où en est le pronostic chez l'organisateur. */
 function etatEnvoi(profil, liste, etat) {
-  const bandeau = (classe, titre, texte) =>
-    `<div class="actions collant"><div class="statut-envoi ${classe}" role="status" aria-live="polite"><strong>${titre}</strong><span>${texte}</span></div></div>`;
+  // Seul le titre du bandeau est annoncé quand il change (#annonce), pas l'explication.
+  const bandeau = (classe, titre, texte, lu = titre) =>
+    `<div class="actions collant"><div class="statut-envoi ${classe}"><strong data-annonce="envoi" data-annonce-texte="${esc(lu)}">${titre}</strong><span>${texte}</span></div></div>`;
   if (profil.refus)
     return bandeau("statut-ko", "✕ Non pris en compte", `L'organisateur n'a pas accepté ce pronostic${profil.refus === "clos" ? " : le vote est clos" : ""}.`);
   const recu = profil.recu ?? etat.monProno;
@@ -755,7 +777,8 @@ function etatEnvoi(profil, liste, etat) {
     return bandeau("statut-attente", "Envoi en cours…", "En attente de la confirmation de l'organisateur.");
   if (liste.length < etat.n && recu)
     return bandeau("statut-ko", "Top incomplet", "L'organisateur garde votre dernier pronostic complet. Complétez-le pour envoyer le nouveau.");
-  if (liste.length < etat.n) return bandeau("", `Top ${liste.length}/${etat.n}`, "Il sera envoyé automatiquement dès qu'il sera complet.");
+  if (liste.length < etat.n)
+    return bandeau("", `Top ${liste.length}/${etat.n}`, "Il sera envoyé automatiquement dès qu'il sera complet.", `Top ${liste.length} sur ${etat.n}`);
   return bandeau("statut-attente", "Envoi en attente", "Il partira dès que votre téléphone sera relié à l'organisateur.");
 }
 
@@ -774,9 +797,9 @@ function tableDetail(prono, resultat, noms) {
 function pastilleJoueur(l) {
   if (l.erreur) return `<p class="pastille pastille-ko">La liaison n'a pas pu démarrer. Rechargez la page.</p>`;
   if (statutJoueur === "plein") return `<p class="pastille pastille-ko">La partie est complète (${BORNES.joueursMax} joueurs).</p>`;
-  if (statutJoueur === "relie") return `<p class="pastille pastille-ok">Relié à l'organisateur</p>`;
+  if (statutJoueur === "relie") return `<p class="pastille pastille-ok" data-annonce="liaison">Relié à l'organisateur</p>`;
   const lent = !l.vuRelie && Date.now() - l.debut > LIAISON_LENTE_MS;
-  return `<p class="pastille">${statutJoueur === "accueil" ? "Connexion à l'organisateur…" : "En attente de l'organisateur…"}</p>
+  return `<p class="pastille" data-annonce="liaison">${statutJoueur === "accueil" ? "Connexion à l'organisateur…" : "En attente de l'organisateur…"}</p>
     ${
       lent
         ? `<p class="doux">Ça prend du temps : vérifiez que la page de l'organisateur est ouverte. Si rien ne change, essayez un autre réseau (4G/5G ou Wi-Fi) ; à défaut, l'organisateur pourra saisir votre pronostic.</p>`
@@ -788,8 +811,9 @@ function brancherJoueur(code) {
   const form = document.getElementById("form-prenom");
   form?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const prenom = nettoyerPrenom(document.getElementById("prenom").value);
-    document.getElementById("erreur-prenom").hidden = Boolean(prenom);
+    const champ = document.getElementById("prenom");
+    const prenom = nettoyerPrenom(champ.value);
+    signalerErreur(champ, document.getElementById("erreur-prenom"), prenom ? null : "Indiquez votre prénom.");
     if (!prenom) return;
     sauverProfil(code, { jeton: nouveauJeton(), prenom });
     rendre();
@@ -847,7 +871,8 @@ function vueSaisieCode() {
     <p class="doux">Scannez le QR code de l'organisateur, ou tapez le code affiché sur son écran.</p>
     <form id="form-code" class="carte" novalidate>
       <label for="code">Code de la partie</label>
-      <input type="text" id="code" class="code-saisie" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" required>
+      <p class="doux" id="aide-code">6 lettres ou chiffres, affichés sur l'écran de l'organisateur.</p>
+      <input type="text" id="code" class="code-saisie" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" required aria-describedby="aide-code">
       <p class="erreur" id="erreur-code" hidden>Ce code n'est pas valide : il fait 6 caractères.</p>
       <div class="actions"><button class="btn btn-principal" type="submit">Rejoindre</button></div>
     </form>`;
@@ -856,8 +881,9 @@ function vueSaisieCode() {
 function brancherSaisieCode() {
   document.getElementById("form-code")?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const code = lireCode(document.getElementById("code").value);
-    document.getElementById("erreur-code").hidden = Boolean(code);
+    const champ = document.getElementById("code");
+    const code = lireCode(champ.value);
+    signalerErreur(champ, document.getElementById("erreur-code"), code ? null : "Ce code n'est pas valide : il fait 6 caractères.");
     if (code) location.hash = `#/rejoindre/${code}`;
   });
 }
@@ -922,6 +948,143 @@ function dessinerQr() {
     .catch(() => zones.forEach((zone) => (zone.textContent = "QR code indisponible.")));
 }
 
+// --- Accessibilité : annonces, erreurs, focus et saisies gardés d'un rendu à l'autre ---------------
+// Chaque rendu remplace tout le contenu de <main> (actions, messages de la liaison) : sans ce qui suit,
+// le focus clavier retomberait sur <body> et un champ en cours de frappe serait vidé. Voir
+// docs/accessibilite.md.
+
+const zoneAnnonce = document.getElementById("annonce");
+let annoncesEnAttente = [];
+let minuteurAnnonce = null;
+/** Message lu par les lecteurs d'écran (région live #annonce, hors de <main>, jamais recréée). */
+function annoncer(texte) {
+  if (!texte) return;
+  annoncesEnAttente.push(texte);
+  clearTimeout(minuteurAnnonce);
+  minuteurAnnonce = setTimeout(() => {
+    const message = annoncesEnAttente.join(" ");
+    annoncesEnAttente = [];
+    zoneAnnonce.textContent = "";
+    setTimeout(() => (zoneAnnonce.textContent = message), 50); // vidée puis remplie : relue même si identique
+  }, 100);
+}
+
+/** Erreur d'un champ (texte), ou null pour l'effacer : message lié au champ, focus sur le champ. */
+function signalerErreur(champ, erreur, texte) {
+  const decrit = (champ.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id && id !== erreur.id);
+  if (texte) {
+    erreur.textContent = texte;
+    decrit.push(erreur.id);
+    champ.setAttribute("aria-invalid", "true");
+    // Déjà sur le champ (touche Entrée) : le focus ne bouge pas, donc on annonce l'erreur.
+    if (document.activeElement === champ) annoncer(texte);
+    else champ.focus();
+  } else {
+    champ.removeAttribute("aria-invalid");
+  }
+  erreur.hidden = !texte;
+  if (decrit.length) champ.setAttribute("aria-describedby", decrit.join(" "));
+  else champ.removeAttribute("aria-describedby");
+}
+
+const actif = (e) => !e.disabled && e.getClientRects().length > 0;
+const focalisables = () => [...app.querySelectorAll("a[href], button, input, textarea, select, summary")].filter(actif);
+const groupe = (action) => [...app.querySelectorAll(`[data-action="${CSS.escape(action)}"]`)].filter(actif);
+
+// Actions qui changent d'écran ou de phase : le focus repart du début du contenu.
+const ACTIONS_DEBUT = new Set(["modifier", "ouvrir-vote", "fermer-vote", "publier", "corriger", "annuler-correction"]);
+
+function memoriserFocus() {
+  const a = document.activeElement;
+  if (!a || a === app || !app.contains(a)) return null;
+  return {
+    id: a.id,
+    action: a.dataset.action,
+    candidat: a.dataset.id,
+    href: a.getAttribute("href"),
+    rang: focalisables().indexOf(a),
+    rangGroupe: a.dataset.action ? groupe(a.dataset.action).indexOf(a) : -1,
+    selection: a.id && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null,
+  };
+}
+
+/** Élément qui reprend le focus : le même, sinon son plus proche équivalent dans le nouveau rendu. */
+function elementEquivalent(f) {
+  if (f.id) return document.getElementById(f.id);
+  if (f.href) return focalisables().find((e) => e.getAttribute("href") === f.href);
+  if (!f.action) return focalisables()[Math.min(f.rang, focalisables().length - 1)];
+  if (ACTIONS_DEBUT.has(f.action)) return app;
+  const memeCandidat = f.candidat ? [...app.querySelectorAll(`.mini[data-id="${CSS.escape(f.candidat)}"]`)].filter(actif) : [];
+  const exact = memeCandidat.find((e) => e.dataset.action === f.action);
+  const dansGroupe = () => {
+    const g = groupe(f.action);
+    return g.length ? g[Math.min(f.rangGroupe, g.length - 1)] : null;
+  };
+  // Tuile ajoutée : on reste sur les tuiles (candidat suivant) ; top complet : sur le candidat ajouté.
+  if (f.action === "top-ajouter") return dansGroupe() ?? memeCandidat.find((e) => e.dataset.action === "top-retirer");
+  // Monter / descendre : on suit le candidat ; arrivé en haut ou en bas, l'autre flèche.
+  return exact ?? memeCandidat[0] ?? dansGroupe() ?? focalisables()[Math.min(f.rang, focalisables().length - 1)];
+}
+
+function restaurerFocus(f) {
+  const cible = elementEquivalent(f) ?? app;
+  cible.focus({ preventScroll: true });
+  if (cible !== app && f.selection && cible.id === f.id) {
+    try {
+      cible.setSelectionRange(...f.selection);
+    } catch {
+      // champ number : pas de sélection
+    }
+  }
+}
+
+/** Valeurs tapées (champs à id modifiés), remises après un nouveau rendu du même écran. */
+const memoriserSaisies = () =>
+  [...app.querySelectorAll("input[id], textarea[id]")].filter((e) => e.value !== e.defaultValue).map((e) => [e.id, e.value]);
+function restaurerSaisies(saisies) {
+  for (const [id, valeur] of saisies) {
+    const champ = document.getElementById(id);
+    if (champ && app.contains(champ)) champ.value = valeur;
+  }
+}
+
+// Textes à annoncer quand ils changent sur un même écran (phase, liaison, envoi du pronostic…).
+let textesAnnonces = new Map();
+function annoncerChangements(memeEcran) {
+  const textes = new Map(
+    [...app.querySelectorAll("[data-annonce]")].map((e) => [
+      e.dataset.annonce,
+      (e.dataset.annonceTexte ?? e.textContent).replace(/[✓✕]/g, "").replace(/\s+/g, " ").trim(),
+    ])
+  );
+  if (memeEcran) {
+    for (const [cle, texte] of textes) if (texte && textesAnnonces.get(cle) !== texte) annoncer(/[.!?…]$/.test(texte) ? texte : `${texte}.`);
+  }
+  textesAnnonces = textes;
+}
+
+// Bandeaux collés en bas : la page garde une marge de défilement de leur hauteur, pour qu'un élément
+// qui reçoit le focus ne passe pas dessous ; un bandeau trop haut (gros caractères, petit écran) n'est
+// plus collé, sinon il cacherait la page.
+function ajusterCollants() {
+  let bas = 0;
+  for (const barre of app.querySelectorAll(".actions.collant")) {
+    barre.classList.remove("libre");
+    if (barre.offsetHeight > window.innerHeight * 0.3) barre.classList.add("libre");
+    else bas = Math.max(bas, barre.offsetHeight);
+  }
+  const racine = document.documentElement.style;
+  racine.setProperty("--marge-haut", `${document.querySelector(".barre")?.offsetHeight ?? 0}px`);
+  racine.setProperty("--marge-bas", `${bas}px`);
+}
+window.addEventListener("resize", ajusterCollants);
+
+/** Titre de l'onglet, lu par les lecteurs d'écran à chaque changement d'écran. */
+function titrePage(route) {
+  const titre = app.querySelector("h1")?.textContent.replace(/\s+/g, " ").trim();
+  return route && titre ? `${titre} · Prono Party` : "Prono Party";
+}
+
 // --- Routeur -----------------------------------------------------------------------------------
 
 let derniereRoute = null;
@@ -937,16 +1100,23 @@ function rendre() {
   };
   const html = (vues[route] ?? vueAccueil)();
   if (!html) return;
-  // Un nouveau rendu de la même page (liaison, nouveau joueur) garde l'état des <details> ouverts
-  // et la position de défilement.
+  // Un nouveau rendu de la même page (liaison, nouveau joueur) garde l'état des <details> ouverts,
+  // la position de défilement, le focus et les champs en cours de frappe.
   const meme = derniereRoute === location.hash;
   const ouverts = [...app.querySelectorAll("details")].map((d) => d.open);
   const defilement = window.scrollY;
+  const titre = app.querySelector("h1")?.textContent;
+  const focus = memoriserFocus();
+  const saisies = memoriserSaisies();
   app.innerHTML = html;
+  // Même écran : même adresse et même titre (la préparation et le tableau de bord partagent l'adresse).
+  const memeEcran = meme && app.querySelector("h1")?.textContent === titre;
   if (meme) {
     app.querySelectorAll("details").forEach((d, i) => (d.open = ouverts[i] ?? d.open));
     window.scrollTo(0, defilement);
   }
+  if (memeEcran) restaurerSaisies(saisies);
+  document.title = titrePage(route);
   dessinerQr();
   brancherSaisieCode();
   if (route === "orga" && code) {
@@ -954,7 +1124,10 @@ function rendre() {
     brancherOrga(code);
   }
   if (route === "rejoindre" && code) brancherJoueur(code);
+  ajusterCollants();
   if (!meme) app.focus({ preventScroll: true });
+  else if (focus) memeEcran ? restaurerFocus(focus) : app.focus({ preventScroll: true });
+  annoncerChangements(memeEcran);
   derniereRoute = location.hash;
 }
 
@@ -973,7 +1146,6 @@ app.addEventListener("click", (e) => {
 window.addEventListener("hashchange", () => {
   edition = false;
   correction = false;
-  confirmation = null;
   rendre();
 });
 rendre();

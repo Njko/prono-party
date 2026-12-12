@@ -49,4 +49,5 @@ npm start   # serveur local : http://localhost:8000
 - **Pas d'autre domaine contacté** que les relais de `js/relais.js`, le TURN de `js/turn.js` (et les serveurs STUN du navigateur) : ni CDN, ni police web, ni API, ni analytics. Une dépendance tierce se copie dans `vendor/`.
 - **Pas de backend** : l'état reste dans `localStorage` et circule en pair-à-pair, organisateur ↔ joueurs, jamais entre joueurs.
 - **CSP stricte** : pas de `<script>` en ligne, pas d'attribut `style="…"`, pas de `on…=""`. Si la liste des relais ou le TURN change, mettez à jour `js/relais.js` / `js/turn.js` **et** la CSP d'`index.html` (`tests/csp.test.js` le vérifie).
+- **Accessibilité** (WCAG 2.2 AA) : le focus, les saisies et les annonces vocales survivent aux nouveaux rendus grâce à `rendre()` ; toute nouvelle action annonce son résultat (`annoncer`, `data-annonce`), tout champ signale ses erreurs avec `signalerErreur`. Détails et règles : `docs/accessibilite.md`.
 - **Données reçues** : toujours nettoyées et validées (`js/partie.js`) avant usage ; texte inséré dans le HTML toujours échappé.
