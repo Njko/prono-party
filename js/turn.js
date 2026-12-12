@@ -7,7 +7,7 @@
 // quota mensuel ; la liaison retombe alors sur STUN seul. Une clé se régénère dans le tableau de bord.
 // L'origine ORIGINE_TURN est reprise dans la CSP d'index.html (tests/csp.test.js le vérifie).
 
-export const METERED = { appli: "", cle: "" };
+export const METERED = { appli: "prono-party", cle: "91cc5302388a11d2151bb7ce5e06ebaa342e" };
 
 export const ORIGINE_TURN = METERED.appli ? `https://${METERED.appli}.metered.live` : null;
 
