@@ -413,6 +413,24 @@ details.carte[open] > summary { margin-bottom: 0.5rem; }
 .choix-btn:active:not(:disabled) { transform: scale(0.97); }
 .choix-btn:disabled { opacity: 0.4; cursor: default; }
 
+/* Lien « portrait » : recherche d'images dans un nouvel onglet */
+.choix-case { display: flex; min-width: 0; }
+.choix-case .choix-btn { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.portrait, .portrait-top {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  min-height: 2.5rem;
+  color: var(--doux);
+  text-decoration: none;
+}
+.portrait { width: 2rem; border: 1px solid var(--bord); border-left: 0; border-radius: 0 var(--rayon-s) var(--rayon-s) 0; background: var(--surface-2); }
+.portrait-top { width: 2rem; border-radius: var(--rayon-s); }
+.portrait:hover, .portrait-top:hover, .portrait:focus-visible, .portrait-top:focus-visible { color: var(--accent); border-color: var(--accent); }
+.portrait-nom { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.portrait-nom:hover { color: var(--accent); }
+
 /* --- Résultats ---------------------------------------------------------------------------------- */
 .podium {
   background:

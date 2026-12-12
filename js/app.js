@@ -398,8 +398,15 @@ function pastilleOrga(l) {
 }
 
 function listeCandidats(candidats) {
-  return `<ul class="candidats">${candidats.map((c) => `<li>${esc(c.nom)}</li>`).join("")}</ul>`;
+  return `<ul class="candidats">${candidats.map((c) => `<li>${lienPortrait(c.nom, esc(c.nom), "portrait-nom")}</li>`).join("")}</ul>`;
 }
+
+/** Recherche d'images au nom du candidat, dans un nouvel onglet : aucune photo n'est hébergée ici. */
+const urlPortrait = (nom) => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(nom.replace(/\s*·\s*/g, " "))}`;
+function lienPortrait(nom, contenu, classe) {
+  return `<a class="${classe}" href="${esc(urlPortrait(nom))}" target="_blank" rel="noopener noreferrer" title="Voir le portrait" aria-label="Portrait de ${esc(nom)} (nouvel onglet)">${contenu}</a>`;
+}
+const ICONE_PORTRAIT = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>`;
 
 function vuePreparation(code, partie) {
   const nom = partie?.nom ?? "";
@@ -684,7 +691,7 @@ function vueTop(cible, candidats, n, liste) {
     const id = liste[i];
     if (!id) return `<li class="top-libre">Place libre</li>`;
     const c = nom.get(id);
-    return `<li><span class="top-nom" data-id="${esc(id)}">${esc(c)}</span><span class="top-actions">
+    return `<li><span class="top-nom" data-id="${esc(id)}">${esc(c)}</span>${lienPortrait(c, ICONE_PORTRAIT, "portrait-top")}<span class="top-actions">
         ${bouton("top-monter", i, "↑", `Monter ${c}`, i === 0)}
         ${bouton("top-descendre", i, "↓", `Descendre ${c}`, i === liste.length - 1)}
         ${bouton("top-retirer", i, "✕", `Retirer ${c}`, false)}
@@ -695,7 +702,10 @@ function vueTop(cible, candidats, n, liste) {
     <ol class="top">${places}</ol>
     <p class="doux">${plein ? "Votre top est complet. Retirez un candidat pour en placer un autre." : "Touchez un candidat pour l'ajouter à la première place libre."}</p>
     <div class="choix">${restants
-      .map((c) => `<button type="button" class="choix-btn" data-action="top-ajouter" data-cible="${esc(cible)}" data-id="${esc(c.id)}" ${plein ? "disabled" : ""}>${esc(c.nom)}</button>`)
+      .map(
+        (c) =>
+          `<div class="choix-case"><button type="button" class="choix-btn" data-action="top-ajouter" data-cible="${esc(cible)}" data-id="${esc(c.id)}" ${plein ? "disabled" : ""}>${esc(c.nom)}</button>${lienPortrait(c.nom, ICONE_PORTRAIT, "portrait")}</div>`
+      )
       .join("")}</div>`;
 }
 
