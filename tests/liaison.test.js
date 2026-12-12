@@ -209,3 +209,14 @@ test("un prénom différent obtient toujours sa propre place", async () => {
   await attendre();
   assert.equal(Object.keys(partie.joueurs).length, 2);
 });
+
+test("un joueur ajouté sans téléphone qui rejoint ensuite avec le sien récupère sa place", async () => {
+  const { partie, orga, joueur } = preparer();
+  partie.joueurs[1] = { prenom: "Stéphanie" };
+  const steph = joueur("Stephanie");
+  await attendre();
+  assert.equal(steph.profil.place, 1);
+  assert.equal(Object.keys(partie.joueurs).length, 1);
+  assert.equal(partie.joueurs[1].jeton, steph.profil.jeton);
+  assert.deepEqual(orga.relies(), new Set([1]));
+});

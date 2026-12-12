@@ -75,7 +75,8 @@ export function liaisonOrga({
     // Même prénom qu'un joueur déjà inscrit avec un téléphone, mais jeton inconnu : c'est en général la
     // même personne sur un autre navigateur (lien rouvert ailleurs, navigation privée). Elle retrouve sa
     // place au lieu d'en créer une seconde ; son nouveau jeton s'ajoute aux anciens.
-    const homonyme = n ? undefined : Object.keys(partie.joueurs).find((k) => partie.joueurs[k].jeton && memePrenom(partie.joueurs[k].prenom, prenom));
+    // Idem pour un joueur ajouté « sans téléphone » par l'organisateur qui rejoint ensuite avec le sien.
+    const homonyme = n ? undefined : Object.keys(partie.joueurs).find((k) => memePrenom(partie.joueurs[k].prenom, prenom));
     const demandee = Number(data?.place);
     const libre = (k) => !partie.joueurs[k] || !partie.joueurs[k].jeton;
     if (n) {
@@ -88,7 +89,8 @@ export function liaisonOrga({
     } else if (homonyme) {
       n = Number(homonyme);
       const j = partie.joueurs[n];
-      j.jetons = [...new Set([...(Array.isArray(j.jetons) ? j.jetons : []), data.jeton])].slice(-5);
+      if (!j.jeton) j.jeton = data.jeton;
+      else j.jetons = [...new Set([...(Array.isArray(j.jetons) ? j.jetons : []), data.jeton])].slice(-5);
     } else {
       const prises = Object.keys(partie.joueurs).map(Number);
       if (prises.length >= BORNES.joueursMax) return envoyer(place, { plein: true }, pair);
