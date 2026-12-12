@@ -34,6 +34,10 @@ Le choix entre liaison directe et relais TURN est **automatique** : le navigateu
 
 Si un joueur n'arrive pas à se relier malgré tout, l'organisateur peut **saisir son pronostic lui-même**, ou ajouter un joueur sans téléphone.
 
+### Coupures de réseau
+
+Un pronostic accusé (« ✓ Pris en compte ») est enregistré chez l'organisateur et survit à une coupure, un rechargement ou une fermeture de sa page ; une modification faite pendant une coupure part toute seule au retour de la liaison. Stratégies, consignes et protocole de test : [docs/robustesse.md](docs/robustesse.md).
+
 ### Le relais TURN (Metered)
 
 - Compte Metered de Nicolas, espace « prono-party », palier **Free Trial** : 500 Mo par mois, sans carte bancaire. Une partie n'échange que quelques kilo-octets, et seulement pour les téléphones qui ne passent pas en direct.

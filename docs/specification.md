@@ -101,6 +101,7 @@ Toutes les données reçues sont vérifiées et nettoyées (prénom tronqué à 
 
 - **Organisateur** : tout l'état de la partie (candidats, phase, joueurs, pronostics, résultat) est enregistré dans `localStorage`. Si la page est rechargée ou le téléphone redémarre, la partie reprend où elle en était et les joueurs se reconnectent.
 - **Joueur** : place, prénom et dernier pronostic dans `localStorage` ; le pronostic est renvoyé à la reconnexion s'il n'a pas été accusé.
+- **Un seul onglet organisateur** par partie (verrou Web Locks) ; une alerte prévient l'organisateur si la sauvegarde échoue. Détails et protocole de test : [robustesse.md](robustesse.md).
 
 ### Si la liaison échoue
 

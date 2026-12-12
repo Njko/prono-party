@@ -21,11 +21,13 @@ const store = {
       return null;
     }
   },
+  /** Renvoie false si l'enregistrement a échoué (stockage plein ou interdit). */
   set(cle, valeur) {
     try {
       localStorage.setItem(`prono:${cle}`, JSON.stringify(valeur));
+      return true;
     } catch {
-      /* stockage plein ou interdit : la partie continue en mémoire */
+      return false; // la partie continue en mémoire
     }
   },
 };
@@ -75,9 +77,61 @@ function chargerPartie(code) {
   }
   return parties.get(code);
 }
+// Échec du dernier enregistrement de la partie : l'organisateur est prévenu, car tout serait perdu
+// au rechargement de la page.
+let sauvegardeKo = false;
 function sauverPartie(partie) {
   parties.set(partie.code, partie);
-  store.set(`orga:${partie.code}`, partie);
+  const ok = store.set(`orga:${partie.code}`, partie);
+  if (ok === sauvegardeKo) {
+    sauvegardeKo = !ok;
+    if (location.hash.startsWith(`#/orga/${partie.code}`)) queueMicrotask(rendre);
+  }
+}
+
+// Une partie ne s'organise que dans un seul onglet du navigateur : deux onglets auraient chacun leur
+// copie et le dernier qui enregistre effacerait les pronostics reçus par l'autre. Verrou Web Locks
+// gardé tant que l'onglet est ouvert ; un second onglet attend et prend le relais à la fermeture du
+// premier, en relisant la partie enregistrée.
+const verrous = new Map(); // code → "attente" | "ok" | "pris"
+function prendreVerrou(code) {
+  if (verrous.has(code)) return verrous.get(code);
+  if (!navigator.locks?.request) {
+    verrous.set(code, "ok");
+    return "ok";
+  }
+  const nom = `prono-party:orga:${code}`;
+  const tenir = () => {
+    verrous.set(code, "ok");
+    parties.delete(code); // copie peut-être dépassée : on relit l'enregistrement
+    rendre();
+    return new Promise(() => {}); // gardé jusqu'à la fermeture de l'onglet
+  };
+  const ouvert = () => {
+    verrous.set(code, "ok");
+    rendre();
+  };
+  verrous.set(code, "attente");
+  navigator.locks
+    .request(nom, { ifAvailable: true }, (verrou) => {
+      if (verrou) return tenir();
+      verrous.set(code, "pris");
+      rendre();
+      navigator.locks.request(nom, tenir).catch(ouvert);
+    })
+    .catch(ouvert);
+  return "attente";
+}
+
+function vueVerrou(code, etat) {
+  if (etat === "attente") return `<p class="doux">Ouverture de la partie…</p>`;
+  return `
+    <p class="surtitre">Organisateur · partie ${esc(code)}</p>
+    <h1>Partie déjà ouverte</h1>
+    <div class="statut-envoi statut-ko" role="alert">
+      <strong>Cette partie est déjà ouverte dans un autre onglet ou une autre fenêtre de ce navigateur.</strong>
+      <span>Une seule page doit relier les joueurs, sinon des pronostics pourraient être perdus. Fermez l'autre onglet : cette page prendra le relais toute seule.</span>
+    </div>`;
 }
 
 function etatPublic(partie, place) {
@@ -150,6 +204,10 @@ function vueOrga(code, sousRoute, place) {
     location.replace(`#/orga/${nouveauCode()}`);
     return "";
   }
+  if (!edition && store.get(`orga:${code}`)) {
+    const verrou = prendreVerrou(code);
+    if (verrou !== "ok") return vueVerrou(code, verrou);
+  }
   const partie = chargerPartie(code);
   if (!partie || edition) return vuePreparation(code, partie);
   store.set("orga:dernier", code);
@@ -166,6 +224,11 @@ function vueOrga(code, sousRoute, place) {
       <h1>${esc(partie.nom || "Votre partie")}</h1>
       <div class="statuts">${badgePhase(partie.phase)}${pastilleOrga(l)}</div>
       <p class="doux">${PHASE_ORGA[partie.phase]}</p>
+      ${
+        sauvegardeKo
+          ? `<div class="statut-envoi statut-ko" role="alert"><strong>Vos votes ne sont pas sauvegardés sur cet appareil</strong><span>Ne fermez pas et ne rechargez pas cette page : tout serait perdu. Le navigateur refuse l'enregistrement (navigation privée ou stockage plein).</span></div>`
+          : ""
+      }
     </header>
     ${partie.phase === "clos" || (partie.phase === "resultats" && correction) ? blocResultatOrga(partie) : ""}
     ${partie.phase === "resultats" && !correction ? blocClassement(partie, partie.resultat, null) : ""}
