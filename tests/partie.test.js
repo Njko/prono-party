@@ -50,6 +50,7 @@ test("les modèles sont des listes recevables", () => {
   for (const modele of Object.values(MODELES)) {
     const liste = lireCandidats(modele.candidats.join("\n"));
     assert.equal(liste.length, modele.candidats.length);
+    assert.deepEqual(liste.map((c) => c.nom), modele.candidats, "aucun nom raccourci ni modifié");
     assert.equal(bornerN(modele.n, liste.length), modele.n);
   }
 });

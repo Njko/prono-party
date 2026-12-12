@@ -1,18 +1,44 @@
-// Modèles de listes de candidats, que l'organisateur complète et corrige : ils ne prétendent pas
-// connaître les participants d'une édition donnée.
+// Modèles de listes de candidats, que l'organisateur complète et corrige avant le vote.
+// Miss France : candidates de l'édition 2027 ; Eurovision : liste générique de pays.
 
 export const MODELES = {
   missfrance: {
-    nom: "Miss France",
+    nom: "Miss France 2027",
     n: 5,
+    // Les 31 candidates de l'élection du 12 décembre 2026 (Futuroscope), « région · prénom nom »,
+    // 40 caractères au plus (BORNES.nomMax).
     candidats: [
-      "Miss Alsace", "Miss Aquitaine", "Miss Auvergne", "Miss Bourgogne", "Miss Bretagne",
-      "Miss Centre-Val de Loire", "Miss Champagne-Ardenne", "Miss Corse", "Miss Côte d'Azur",
-      "Miss Franche-Comté", "Miss Guadeloupe", "Miss Guyane", "Miss Île-de-France", "Miss Languedoc",
-      "Miss Limousin", "Miss Lorraine", "Miss Martinique", "Miss Mayotte", "Miss Midi-Pyrénées",
-      "Miss Nord-Pas-de-Calais", "Miss Normandie", "Miss Nouvelle-Calédonie", "Miss Pays de la Loire",
-      "Miss Picardie", "Miss Poitou-Charentes", "Miss Provence", "Miss Réunion", "Miss Rhône-Alpes",
-      "Miss Roussillon", "Miss Saint-Martin et Saint-Barthélemy", "Miss Tahiti",
+      "Alsace · Chiara Blazevic",
+      "Aquitaine · Solène Videau",
+      "Auvergne · Lina Berthelier",
+      "Bourgogne · Ilona Perrot",
+      "Bretagne · Margot Ferré-Bernard",
+      "Centre-Val de Loire · Justine Bourrelier",
+      "Champagne-Ardenne · Céline Leduc",
+      "Corse · Satine Nomary",
+      "Côte d'Azur · May Haoues",
+      "Franche-Comté · Emma Ninot",
+      "Guadeloupe · Julia Désirée",
+      "Guyane · Sandra Justine",
+      "Île-de-France · Camilla Alash",
+      "Languedoc · Candice Gauch",
+      "Limousin · Élise Escuriol",
+      "Lorraine · Léane Froment",
+      "Martinique · Maureen-Alycia Lucéa-Merlin",
+      "Mayotte · Emma Saïd Issouf",
+      "Midi-Pyrénées · Carla Rachail",
+      "Nord-Pas-de-Calais · Shana Mendes",
+      "Normandie · Pauline Gourlez",
+      "Nouvelle-Calédonie · Lana Prost",
+      "Pays de la Loire · Maëlle Hamon",
+      "Picardie · Marie Villez",
+      "Poitou-Charentes · Mandy Goudal",
+      "Provence · Ophélie Vitalbo",
+      "Réunion · Laëtitia Roguet",
+      "Rhône-Alpes · Julia Grid-Costantino",
+      "Roussillon · Juliette Gauthier",
+      "Saint-Martin/St-Barth · Naïla Parotte",
+      "Tahiti · Leia Diard",
     ],
   },
   eurovision: {
