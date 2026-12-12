@@ -287,7 +287,7 @@ details.carte[open] > summary { margin-bottom: 0.5rem; }
   line-height: 1.3;
 }
 .badge { text-transform: uppercase; letter-spacing: 0.06em; background: var(--surface-3); color: var(--texte); }
-.badge-live { background: var(--rose); color: #fff; }
+.badge-live { background: #d81b5a; color: #fff; } /* rose assombri : 4,97:1 avec le blanc */
 .badge-live::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #fff; animation: pulsation 1.4s ease-in-out infinite; }
 .badge-or { background: var(--or); color: #241a00; }
 .badge-accent { background: var(--accent); color: var(--sur-accent); }
@@ -372,7 +372,7 @@ details.carte[open] > summary { margin-bottom: 0.5rem; }
 .top li:nth-child(3)::before { background: var(--bronze); color: #2a1404; }
 .top li.top-libre { border-style: dashed; background: transparent; color: var(--tres-doux); font-style: italic; }
 .top li.top-libre::before { background: var(--surface-2); color: var(--tres-doux); }
-.top-nom { flex: 1; font-weight: 700; }
+.top-nom { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
 .top-actions { display: flex; gap: 0.3rem; }
 .mini {
   min-width: 2.5rem;
@@ -415,7 +415,7 @@ details.carte[open] > summary { margin-bottom: 0.5rem; }
 
 /* Lien « portrait » : recherche d'images dans un nouvel onglet */
 .choix-case { display: flex; min-width: 0; }
-.choix-case .choix-btn { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.choix-case .choix-btn { flex: 1; min-width: 0; overflow-wrap: anywhere; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .portrait, .portrait-top {
   flex: none;
   display: grid;
@@ -425,8 +425,8 @@ details.carte[open] > summary { margin-bottom: 0.5rem; }
   color: var(--doux);
   text-decoration: none;
 }
-.portrait { width: 2rem; border: 1px solid var(--bord); border-left: 0; border-radius: 0 var(--rayon-s) var(--rayon-s) 0; background: var(--surface-2); }
-.portrait-top { width: 2rem; border-radius: var(--rayon-s); }
+.portrait { width: 2.5rem; border: 1px solid var(--bord); border-left: 0; border-radius: 0 var(--rayon-s) var(--rayon-s) 0; background: var(--surface-2); }
+.portrait-top { width: 2.5rem; border-radius: var(--rayon-s); }
 .portrait:hover, .portrait-top:hover, .portrait:focus-visible, .portrait-top:focus-visible { color: var(--accent); border-color: var(--accent); }
 .portrait-nom { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 .portrait-nom:hover { color: var(--accent); }
@@ -537,3 +537,11 @@ td + td { white-space: nowrap; }
 .dialogue::backdrop { background: rgb(12 10 26 / 0.75); }
 .dialogue h2 { margin-top: 0; }
 .dialogue .actions { grid-template-columns: 1fr 1fr; margin: 1.25rem 0 1rem; }
+
+/* Petits téléphones (iPhone mini, 320 à 415 px) : le nom prend toute la ligne du coupon,
+   portrait et boutons passent dessous, alignés à droite. */
+@media (max-width: 26rem) {
+  .top li { flex-wrap: wrap; row-gap: 0.25rem; }
+  .top-nom { flex-basis: calc(100% - 3rem); }
+  .top li .portrait-top { margin-left: auto; }
+}

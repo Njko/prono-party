@@ -23,8 +23,14 @@ Chaque rendu remplace tout le contenu de `<main>`, à chaque action comme à cha
 - Un nouveau bouton icône : `aria-label`, et `data-id` s'il agit sur un candidat (pour retrouver le focus).
 - Couleurs : texte 4,5:1 minimum, bords de champs et composants 3:1 (voir `docs/design-system.md`).
 
+## Petits téléphones (iPhone 13 mini, 375 px)
+
+- Coupon du top : sous 26rem, le nom prend toute la ligne et le portrait et les boutons passent dessous (avant, la ligne débordait de 7 px et les noms s'écrasaient sur 5 lignes).
+- Cibles tactiles : boutons du coupon et liens « portrait » de 40 × 40 px au moins (WCAG 2.5.8 demande 24).
+- Badge « Vote ouvert » assombri (#d81b5a, 4,97:1 avec le blanc).
+
 ## Reste à faire (rapport d'audit, lots 2 et 3)
 
-- Contrastes : badge « Vote ouvert » (3,37:1), bouton danger (3,12:1), `--tres-doux` sur les cartes (3,8 à 4,3:1), bords des champs (1,55:1).
+- Contrastes : bouton danger (3,12:1), `--tres-doux` sur les cartes (3,8 à 4,3:1), bords des champs (1,55:1).
 - Tableau du classement qui déborde à 320 px ; coupon en gros caractères.
 - Sémantique : `role="list"` sur les listes sans puces, place du candidat dans les libellés, « (vous) », légendes de tableaux, informations portées par `title` ou par la couleur.
