@@ -31,7 +31,7 @@ npm start   # serveur local : http://localhost:8000
 
 ### Routes
 
-`#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur (selon la phase : préparation, vote, clos, résultats), `#/orga/<code>/saisie/<place>` pronostic saisi par l'organisateur pour un joueur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur (prénom, puis attente et candidats) ; `#/regles` règles.
+`#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur (selon la phase : préparation, vote, clos, résultats), `#/orga/<code>/saisie/<place>` pronostic saisi par l'organisateur pour un joueur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur (prénom, puis attente et candidats) ; `#/regles` règles ; `#/recuperer` récupérer une partie perdue avec son code.
 
 ## Liaison réseau (comment ça marche)
 
@@ -41,7 +41,7 @@ npm start   # serveur local : http://localhost:8000
 - Messages : accueil `bonjour` → `place` ; salle du joueur `etat` (organisateur → joueur), `prono` → `recu`. L'organisateur fait autorité ; tout message reçu passe par `js/partie.js`.
 - Piège Trystero 0.27 : `onPeerJoin`, `onPeerLeave` et `onMessage` reçoivent un objet `{ peerId, … }`, pas une chaîne (`idPair`).
 - Tests : `tests/faux-reseau.js` remplace Trystero en mémoire ; `tests/turn.test.js` couvre `js/turn.js` avec un faux `fetch`. Pour un test navigateur sans réseau, remplacer `vendor/trystero.min.js` par un faux à base de `BroadcastChannel`.
-- Coupures : stratégies (enregistrer avant d'accuser, renvoi tant que non accusé, un seul onglet organisateur par verrou Web Locks, alerte si `localStorage` refuse d'écrire) et protocole de test dans `docs/robustesse.md`. Le mode hors ligne des DevTools ne coupe pas WebRTC.
+- Coupures : stratégies (enregistrer avant d'accuser, renvoi tant que non accusé, un seul onglet organisateur par verrou Web Locks, alerte si `localStorage` refuse d'écrire, récupération de la partie sur un autre appareil depuis les sauvegardes des téléphones : `partie.reprise`, message `sauvegarde`, `restaurer` dans `js/app.js`) et protocole de test dans `docs/robustesse.md`. Le mode hors ligne des DevTools ne coupe pas WebRTC.
 - Vérifier le relais : dans la page en ligne, `serveursTurn()` puis deux `RTCPeerConnection` avec `iceTransportPolicy: "relay"` doivent échanger un message (candidats de type `relay`).
 
 ## Règles à respecter

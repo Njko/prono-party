@@ -93,11 +93,12 @@ L'organisateur fait autorité : c'est lui qui accepte ou refuse un pronostic sel
 
 | Sens | Message | Contenu |
 | --- | --- | --- |
-| Téléphone → organisateur | `bonjour` | prénom (accueil) |
+| Téléphone → organisateur | `bonjour` | jeton, prénom et, s'il en a une, sa place (accueil) |
 | Organisateur → téléphone | `place` | numéro de place attribué (accueil) |
 | Organisateur → téléphones | `etat` | phase, nom de la partie, candidats, N, prénoms et « a voté » de chaque joueur ; après la clôture, tous les pronostics et les heures de mise en tête (départage) ; après publication, le résultat réel et le classement |
 | Téléphone → organisateur | `prono` | liste ordonnée de N identifiants de candidats |
 | Organisateur → téléphone | `recu` | accusé de réception du pronostic (ou refus : vote non ouvert, vote clos, pronostic invalide) |
+| Téléphone → organisateur | `sauvegarde` | à chaque liaison : sa copie de l'état et son dernier pronostic accusé, pour récupérer la partie sur un autre appareil |
 
 Tant que le vote est ouvert, l'organisateur **ne diffuse pas** le contenu des pronostics, pour qu'aucun joueur ne copie les autres. L'état complet est renvoyé à chaque téléphone qui (re)joint sa salle.
 
@@ -107,7 +108,7 @@ Toutes les données reçues sont vérifiées et nettoyées (prénom tronqué à 
 
 - **Organisateur** : tout l'état de la partie (candidats, phase, joueurs, pronostics avec leur heure de mise en tête, résultat) est enregistré dans `localStorage`. Si la page est rechargée ou le téléphone redémarre, la partie reprend où elle en était et les joueurs se reconnectent.
 - **Joueur** : place, prénom et dernier pronostic dans `localStorage` ; le pronostic est renvoyé à la reconnexion s'il n'a pas été accusé.
-- **Un seul onglet organisateur** par partie (verrou Web Locks) ; une alerte prévient l'organisateur si la sauvegarde échoue. Détails et protocole de test : [robustesse.md](robustesse.md).
+- **Un seul onglet organisateur** par partie (verrou Web Locks) ; une alerte prévient l'organisateur si la sauvegarde échoue. Si l'appareil de l'organisateur perd la partie, **« Récupérer une partie »** (`#/recuperer`) la reconstitue sur un autre appareil à partir des téléphones des joueurs. Détails et protocole de test : [robustesse.md](robustesse.md).
 
 ### Si la liaison échoue
 

@@ -7,6 +7,11 @@
 //   3. Pendant le vote, le téléphone envoie son pronostic (« prono ») ; l'organisateur l'accepte ou le
 //      refuse selon la phase et répond (« recu »).
 //   Le jeton, gardé par le téléphone, lui rend la même place s'il repasse par l'accueil.
+//   4. Sauvegarde chez les joueurs (voir docs/robustesse.md) : à chaque liaison, le téléphone envoie
+//      à l'organisateur sa copie de l'état et son dernier pronostic accusé (« sauvegarde »). Sans
+//      organisateur dans sa salle depuis quelques secondes, il repasse aussi par l'accueil en donnant
+//      sa place : un organisateur qui récupère la partie sur un autre appareil (partie.reprise) le
+//      retrouve ainsi et reconstitue la partie à partir de ces sauvegardes.
 //
 // `rejoindre(salle)` ouvre une salle (Trystero en vrai, un faux réseau dans les tests) et renvoie un
 // objet { makeAction(nom) → { send(données, { target }), onMessage(fn) }, onPeerJoin, onPeerLeave, leave }.
@@ -30,6 +35,9 @@ export async function rejoindreTrystero(code) {
 // Trystero passe aux écouteurs un objet { peerId, userId, … } ; on n'en garde que l'identifiant.
 const idPair = (pair) => (typeof pair === "string" ? pair : pair?.peerId);
 
+/** Sans organisateur dans sa salle depuis ce délai, le téléphone se signale aussi à l'accueil. */
+export const DELAI_SECOURS_MS = 8000;
+
 const envoyer = (action, donnees, cible) => Promise.resolve(action.send(donnees, cible ? { target: cible } : undefined)).catch(() => {});
 
 // --- Organisateur ------------------------------------------------------------------------------
@@ -39,7 +47,15 @@ const envoyer = (action, donnees, cible) => Promise.resolve(action.send(donnees,
  * etatPublic(place) : ce que voit le téléphone de cette place. surChange() : de quoi redessiner l'écran.
  * surProno(place, liste) : { ok: true, liste } si le pronostic est accepté, sinon { ok: false, raison }.
  */
-export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surProno = () => ({ ok: false }), surChange = () => {} }) {
+export function liaisonOrga({
+  rejoindre,
+  partie,
+  sauver,
+  etatPublic,
+  surProno = () => ({ ok: false }),
+  surSauvegarde = () => false,
+  surChange = () => {},
+}) {
   const salles = new Map(); // place → { room, etat }
   const pairs = new Map(); // identifiant du pair → place
   let ferme = false;
@@ -55,9 +71,15 @@ export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surProno = 
     const prenom = nettoyerPrenom(data?.prenom);
     if (!prenom) return;
     let n = Object.keys(partie.joueurs).find((k) => partie.joueurs[k].jeton === data.jeton);
+    const demandee = Number(data?.place);
+    const libre = (k) => !partie.joueurs[k] || !partie.joueurs[k].jeton;
     if (n) {
       n = Number(n);
       if (partie.joueurs[n].prenom !== prenom) partie.joueurs[n].prenom = prenom;
+    } else if (partie.reprise && Number.isInteger(demandee) && demandee >= 1 && demandee <= BORNES.joueursMax && libre(demandee)) {
+      // Partie récupérée : le téléphone reprend la place que lui avait donnée l'ancien organisateur.
+      n = demandee;
+      partie.joueurs[n] = { prenom, jeton: data.jeton };
     } else {
       const prises = Object.keys(partie.joueurs).map(Number);
       if (prises.length >= BORNES.joueursMax) return envoyer(place, { plein: true }, pair);
@@ -77,7 +99,13 @@ export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surProno = 
     const etat = room.makeAction("etat");
     const prono = room.makeAction("prono");
     const recu = room.makeAction("recu");
+    const sauvegarde = room.makeAction("sauvegarde");
     room.onError?.(() => {});
+    sauvegarde.onMessage((data) => {
+      if (ferme || !surSauvegarde(n, data)) return;
+      diffuser();
+      surChange();
+    });
     prono.onMessage((data, expediteur) => {
       if (ferme) return;
       envoyer(recu, surProno(n, data?.liste), idPair(expediteur));
@@ -124,43 +152,80 @@ export function liaisonOrga({ rejoindre, partie, sauver, etatPublic, surProno = 
  * accusé de réception (profil.recu ou profil.refus mis à jour).
  * Le dernier pronostic envoyé (profil.envoye) est renvoyé à chaque reconnexion tant qu'il n'est pas accusé.
  */
-export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = () => {}, surRecu = () => {} }) {
+export function liaisonJoueur({
+  rejoindre,
+  profil,
+  sauver,
+  surEtat,
+  surStatut = () => {},
+  surRecu = () => {},
+  etatLocal = () => null,
+  delaiSecours = DELAI_SECOURS_MS,
+}) {
   let accueil = null;
   let salle = null;
   let actionProno = null;
   let ferme = false;
+  let relie = false;
+  let minuteur = null;
   const enAttente = () => profil.envoye && JSON.stringify(profil.envoye) !== JSON.stringify(profil.recu);
 
-  function rejoindreAccueil() {
-    surStatut("accueil");
-    accueil = rejoindre("accueil");
-    const bonjour = accueil.makeAction("bonjour");
-    const place = accueil.makeAction("place");
-    accueil.onError?.(() => {});
-    accueil.onPeerJoin((p) => envoyer(bonjour, { jeton: profil.jeton, prenom: profil.prenom }, idPair(p)));
+  // secours : le téléphone a déjà une place mais personne ne lui répond dans sa salle ; il garde sa
+  // salle et se signale aussi à l'accueil, en donnant sa place.
+  function rejoindreAccueil(secours = false) {
+    if (!secours) surStatut("accueil");
+    const room = rejoindre("accueil");
+    accueil = room;
+    const bonjour = room.makeAction("bonjour");
+    const place = room.makeAction("place");
+    room.onError?.(() => {});
+    room.onPeerJoin((p) => envoyer(bonjour, { jeton: profil.jeton, prenom: profil.prenom, place: profil.place ?? null }, idPair(p)));
     place.onMessage((data) => {
-      if (ferme) return;
-      if (data?.plein) return surStatut("plein");
+      if (ferme || accueil !== room) return;
+      if (data?.plein) return salle ? undefined : surStatut("plein");
       const n = Number(data?.place);
       if (!Number.isInteger(n) || n < 1 || n > BORNES.joueursMax) return;
+      quitterAccueil();
+      if (salle && n === profil.place) return;
+      salle?.leave();
+      salle = null;
       profil.place = n;
       sauver();
-      accueil.leave();
-      accueil = null;
       rejoindreSalle();
     });
   }
 
+  function quitterAccueil() {
+    accueil?.leave();
+    accueil = null;
+  }
+
+  function armerSecours() {
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => {
+      if (!ferme && salle && !relie && !accueil) rejoindreAccueil(true);
+    }, delaiSecours);
+  }
+
   function rejoindreSalle() {
     surStatut("attente");
-    salle = rejoindre(String(profil.place));
-    const etat = salle.makeAction("etat");
-    actionProno = salle.makeAction("prono");
-    const recu = salle.makeAction("recu");
-    salle.onError?.(() => {});
-    salle.onPeerJoin((p) => {
+    relie = false;
+    const room = rejoindre(String(profil.place));
+    salle = room;
+    const etat = room.makeAction("etat");
+    actionProno = room.makeAction("prono");
+    const recu = room.makeAction("recu");
+    const sauvegarde = room.makeAction("sauvegarde");
+    room.onError?.(() => {});
+    room.onPeerJoin((p) => {
+      if (salle !== room) return;
+      relie = true;
+      clearTimeout(minuteur);
+      quitterAccueil();
       surStatut("relie");
-      if (enAttente()) envoyer(actionProno, { liste: profil.envoye }, idPair(p));
+      const pair = idPair(p);
+      envoyer(sauvegarde, { etat: etatLocal(), recu: profil.recu ?? null, recuA: profil.recuA ?? null }, pair);
+      if (enAttente()) envoyer(actionProno, { liste: profil.envoye }, pair);
     });
     recu.onMessage((data) => {
       if (ferme) return;
@@ -174,7 +239,13 @@ export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = 
       sauver();
       surRecu();
     });
-    salle.onPeerLeave(() => surStatut("attente"));
+    room.onPeerLeave(() => {
+      if (salle !== room) return;
+      relie = false;
+      surStatut("attente");
+      armerSecours();
+    });
+    armerSecours();
     etat.onMessage((data) => {
       const lu = lireEtat(data);
       if (lu && !ferme) surEtat(lu);
@@ -194,6 +265,7 @@ export function liaisonJoueur({ rejoindre, profil, sauver, surEtat, surStatut = 
     },
     fermer() {
       ferme = true;
+      clearTimeout(minuteur);
       accueil?.leave();
       salle?.leave();
     },

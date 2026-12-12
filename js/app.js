@@ -1,6 +1,6 @@
 // Écrans et routeur (fragment d'URL « #/… »). Voir docs/specification.md.
 
-import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, nouveauJeton, lireEtat, validerPronostic, reporterBrouillon, BORNES } from "./partie.js";
+import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, nouveauJeton, lireEtat, validerPronostic, reporterBrouillon, BORNES, PHASES } from "./partie.js";
 import { classement, detail, heureEnTete } from "./score.js";
 import { MODELES } from "./modeles.js";
 import { liaisonOrga, liaisonJoueur, rejoindreTrystero } from "./liaison.js";
@@ -164,6 +164,57 @@ function enregistrerProno(partie, place, liste) {
   return { ok: true, liste: valide };
 }
 
+/**
+ * Partie récupérée sur un autre appareil (partie.reprise) : reconstituée à partir des sauvegardes
+ * envoyées par les téléphones des joueurs (copie de l'état reçu de l'ancien organisateur et dernier
+ * pronostic accusé). La première sauvegarde valable donne les candidats, la taille du top, le nom et
+ * la phase ; les suivantes complètent joueurs et pronostics, et font avancer la phase si une copie
+ * est plus récente. Un pronostic déjà connu n'est jamais remplacé ici. Renvoie true si la partie a changé.
+ */
+function restaurer(partie, place, data) {
+  if (!partie.reprise) return false;
+  const etat = lireEtat(data?.etat);
+  let change = false;
+  if (etat && !partie.candidats.length) {
+    Object.assign(partie, { nom: etat.nom, candidats: etat.candidats, n: etat.n, phase: etat.phase, resultat: etat.resultat });
+    change = true;
+  }
+  const compatible = etat && JSON.stringify(etat.candidats) === JSON.stringify(partie.candidats) && etat.n === partie.n;
+  if (compatible) {
+    if (PHASES.indexOf(etat.phase) > PHASES.indexOf(partie.phase)) {
+      partie.phase = etat.phase;
+      if (etat.resultat) partie.resultat = etat.resultat;
+      change = true;
+    }
+    for (const [k, j] of Object.entries(etat.joueurs)) {
+      if (partie.joueurs[k]) continue;
+      partie.joueurs[k] = { prenom: j.prenom };
+      change = true;
+    }
+    partie.enTete ??= {};
+    for (const [k, liste] of Object.entries(etat.pronostics)) {
+      if (partie.pronostics[k] || !partie.joueurs[k]) continue;
+      partie.pronostics[k] = liste;
+      if (etat.enTete[k]) partie.enTete[k] = etat.enTete[k];
+      change = true;
+    }
+  }
+  if (partie.candidats.length && partie.joueurs[place] && !partie.pronostics[place]) {
+    const ids = partie.candidats.map((c) => c.id);
+    const liste = validerPronostic(data?.recu, ids, partie.n) ?? (compatible ? etat.monProno : null);
+    if (liste) {
+      partie.pronostics[place] = liste;
+      partie.enTete ??= {};
+      // Heure du téléphone, faute de mieux : l'ancien organisateur, qui avait l'heure exacte, est perdu.
+      const heure = Number(data?.recuA);
+      partie.enTete[place] = Number.isFinite(heure) && heure > 0 ? Math.min(heure, Date.now()) : Date.now();
+      change = true;
+    }
+  }
+  if (change) sauverPartie(partie);
+  return change;
+}
+
 function demarrerOrga(code, partie) {
   return assurerLiaison("orga", code, (rejoindre) =>
     liaisonOrga({
@@ -172,6 +223,7 @@ function demarrerOrga(code, partie) {
       sauver: () => sauverPartie(partie),
       etatPublic: (place) => etatPublic(partie, place),
       surProno: (place, liste) => enregistrerProno(partie, place, liste),
+      surSauvegarde: (place, data) => restaurer(partie, place, data),
       surChange: () => !edition && location.hash === `#/orga/${code}` && rendre(),
     })
   );
@@ -218,6 +270,7 @@ function vueOrga(code, sousRoute, place) {
   store.set("orga:dernier", code);
   const l = demarrerOrga(code, partie);
   garderEcranAllume();
+  if (partie.reprise && !partie.candidats.length) return vueAttenteReprise(code, l);
   if (sousRoute === "saisie" && partie.joueurs[place]) return vueSaisieOrga(partie, place);
   const relies = l.objet?.relies() ?? new Set();
   const joueurs = Object.entries(partie.joueurs);
@@ -232,6 +285,11 @@ function vueOrga(code, sousRoute, place) {
       ${
         sauvegardeKo
           ? `<div class="statut-envoi statut-ko" role="alert"><strong>Vos votes ne sont pas sauvegardés sur cet appareil</strong><span>Ne fermez pas et ne rechargez pas cette page : tout serait perdu. Le navigateur refuse l'enregistrement (navigation privée ou stockage plein).</span></div>`
+          : ""
+      }
+      ${
+        partie.reprise
+          ? `<p class="doux">Partie récupérée grâce aux téléphones des joueurs : leurs pronostics arrivent à mesure qu'ils se reconnectent. Ceux des joueurs sans téléphone sont à ressaisir.</p>`
           : ""
       }
     </header>
@@ -364,7 +422,8 @@ function vuePreparation(code, partie) {
         <button type="submit" class="btn btn-principal">Enregistrer</button>
         ${partie ? `<button type="button" class="btn" id="annuler">Annuler</button>` : ""}
       </div>
-    </form>`;
+    </form>
+    ${partie ? "" : `<p class="doux">Votre appareil a perdu une partie déjà lancée ? <a href="#/recuperer">Récupérer une partie avec son code</a></p>`}`;
 }
 
 function brancherPreparation(code) {
@@ -405,6 +464,48 @@ function brancherPreparation(code) {
     partie.n = bornerN(champ("n").value, candidats.length);
     edition = false;
     changerPartie(partie);
+  });
+}
+
+function vueAttenteReprise(code, l) {
+  return `
+    <header class="entete">
+      <p class="surtitre">Organisateur · partie ${esc(code)}</p>
+      <h1>Récupération de la partie</h1>
+      <div class="statuts">${pastilleOrga(l)}</div>
+    </header>
+    <div class="carte">
+      <p>En attente du premier téléphone de joueur. La partie (candidats, phase, joueurs et pronostics) sera reconstituée à partir des téléphones.</p>
+      <p class="doux">Demandez aux joueurs de garder la page de la partie ouverte. Il peut falloir une trentaine de secondes.</p>
+    </div>`;
+}
+
+function vueRecuperer() {
+  return `
+    <p class="surtitre">Organisateur</p>
+    <h1>Récupérer une partie</h1>
+    <p>Si l'appareil de l'organisateur est perdu ou a tout effacé, ouvrez ici la même partie sur un autre appareil : elle sera reconstituée à partir des téléphones des joueurs.</p>
+    <form id="form-recuperer" class="carte" novalidate>
+      <label for="code-recuperer">Code de la partie</label>
+      <p class="doux" id="aide-recuperer">Le code donné aux joueurs : il est aussi affiché sur leur téléphone.</p>
+      <input type="text" id="code-recuperer" class="code-saisie" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" required aria-describedby="aide-recuperer">
+      <p class="erreur" id="erreur-recuperer" hidden>Ce code n'est pas valide : il fait 6 caractères.</p>
+      <div class="actions"><button class="btn btn-principal" type="submit">Récupérer la partie</button></div>
+    </form>
+    <p class="doux">À ne faire que si l'ancien appareil ne peut plus servir : deux organisateurs en même temps se disputeraient les joueurs.</p>`;
+}
+
+function brancherRecuperer() {
+  document.getElementById("form-recuperer")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const champ = document.getElementById("code-recuperer");
+    const code = lireCode(champ.value);
+    signalerErreur(champ, document.getElementById("erreur-recuperer"), code ? null : "Ce code n'est pas valide : il fait 6 caractères.");
+    if (!code) return;
+    if (!chargerPartie(code)) {
+      sauverPartie({ code, reprise: true, nom: "", phase: "preparation", candidats: [], n: 1, joueurs: {}, pronostics: {}, enTete: {}, resultat: null });
+    }
+    location.hash = `#/orga/${code}`;
   });
 }
 
@@ -698,6 +799,7 @@ function vueJoueur(code) {
         if (surCettePage()) rendre();
       },
       surRecu: () => surCettePage() && rendre(),
+      etatLocal: () => store.get(`etat:${code}`),
     })
   );
   const etat = lireEtat(store.get(`etat:${code}`));
@@ -1097,6 +1199,7 @@ function rendre() {
     orga: () => vueOrga(code, sousRoute, Number(place)),
     rejoindre: () => (code ? vueJoueur(code) : vueSaisieCode()),
     regles: vueRegles,
+    recuperer: vueRecuperer,
   };
   const html = (vues[route] ?? vueAccueil)();
   if (!html) return;
@@ -1119,6 +1222,7 @@ function rendre() {
   document.title = titrePage(route);
   dessinerQr();
   brancherSaisieCode();
+  brancherRecuperer();
   if (route === "orga" && code) {
     brancherPreparation(code);
     brancherOrga(code);

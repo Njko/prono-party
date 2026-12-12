@@ -36,7 +36,7 @@ Si un joueur n'arrive pas à se relier malgré tout, l'organisateur peut **saisi
 
 ### Coupures de réseau
 
-Un pronostic accusé (« ✓ Pris en compte ») est enregistré chez l'organisateur et survit à une coupure, un rechargement ou une fermeture de sa page ; une modification faite pendant une coupure part toute seule au retour de la liaison. Stratégies, consignes et protocole de test : [docs/robustesse.md](docs/robustesse.md).
+Un pronostic accusé (« ✓ Pris en compte ») est enregistré chez l'organisateur et survit à une coupure, un rechargement ou une fermeture de sa page ; une modification faite pendant une coupure part toute seule au retour de la liaison. Si l'appareil de l'organisateur perd la partie, « Récupérer une partie » la reconstitue sur un autre appareil à partir des téléphones des joueurs. Stratégies, consignes et protocole de test : [docs/robustesse.md](docs/robustesse.md).
 
 ### Le relais TURN (Metered)
 

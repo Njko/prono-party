@@ -34,7 +34,18 @@ Objectif : **aucun pronostic accusé ne se perd**, même si l'organisateur (l'h�
 - Si le navigateur refuse l'écriture (stockage plein ou interdit), l'organisateur voit en rouge « Vos votes ne sont pas sauvegardés sur cet appareil » : la partie continue en mémoire, mais un rechargement la perdrait.
 - Limite : la navigation privée de Safari accepte l'écriture mais efface tout à la fermeture de l'onglet, ce que la page ne peut pas détecter.
 
-### 6. Derniers recours
+### 6. Récupérer la partie sur un autre appareil
+
+Si l'appareil de l'organisateur est perdu, cassé ou a tout effacé, les téléphones des joueurs servent de sauvegarde.
+
+- **Côté joueur** : chaque téléphone garde la copie de l'état reçue de l'organisateur (`prono:etat:<code>` : nom, candidats, taille du top, phase, prénoms des joueurs, son pronostic, et tous les pronostics après la clôture) et son dernier pronostic accusé, avec l'heure de l'accusé. À chaque liaison, il l'envoie à l'organisateur (message `sauvegarde`).
+- **Secours par l'accueil** : un téléphone qui a une place mais ne trouve personne dans sa salle depuis 8 secondes rejoint aussi la salle d'accueil et s'y signale avec son jeton, son prénom et sa place. Il quitte l'accueil dès que l'organisateur lui répond ou réapparaît dans sa salle. Avec l'organisateur habituel, cela ne change rien : il retrouve le joueur par son jeton.
+- **Côté organisateur** : « Récupérer une partie » (`#/recuperer`, lien sous le formulaire « Préparer la partie ») crée sur le nouvel appareil une partie vide avec le même code, marquée `reprise`. Un écran d'attente s'affiche jusqu'au premier téléphone. En reprise, un téléphone inconnu qui annonce une place libre la reprend (avec son jeton).
+- **Reconstitution** (`restaurer` dans `js/app.js`) : la première sauvegarde valable donne le nom, les candidats, la taille du top et la phase ; les suivantes ajoutent les joueurs manquants et les pronostics manquants, et font avancer la phase si une copie est plus récente. Un pronostic déjà connu n'est jamais remplacé par une sauvegarde. Ensuite, la partie continue normalement : les modifications pendant le vote sont acceptées comme d'habitude.
+- **Limites** : les pronostics des joueurs sans téléphone ne sont connus des autres téléphones qu'après la clôture (avant, l'organisateur doit les ressaisir). Pour le départage, l'heure « en tête depuis » d'un pronostic récupéré pendant le vote est celle de l'accusé sur le téléphone du joueur (l'heure exacte de l'ancien organisateur est perdue). Les données viennent des téléphones des joueurs : c'est un outil entre amis, pas une preuve.
+- À n'utiliser que si l'ancien appareil ne peut plus servir : deux organisateurs actifs se disputeraient les joueurs.
+
+### 7. Derniers recours
 
 - L'organisateur peut **saisir lui-même** le pronostic d'un joueur, ou ajouter un joueur sans téléphone.
 - Une modification qui arrive **après la clôture** est refusée (« Non pris en compte : le vote est clos ») : l'organisateur garde le dernier top accusé. C'est voulu.
@@ -60,10 +71,10 @@ Une partie de test, vote ouvert, un joueur qui a voté (✓).
 | 5 | Joueur en mode avion, il modifie son top, puis sort du mode avion | ✓ en quelques secondes avec une nouvelle heure |
 | 6 | Ouvrir la partie dans un second onglet ; fermer le premier | Le second affiche « Partie déjà ouverte », puis prend le relais avec tous les pronostics |
 | 7 | Clôturer pendant qu'un joueur est coupé avec une modification en attente | Refus côté joueur ; l'organisateur garde le top précédent |
+| 8 | Ouvrir « Récupérer une partie » sur un autre appareil avec le code, l'ancien organisateur étant fermé | Écran « Récupération de la partie », puis en moins d'une minute : candidats, phase, joueurs et pronostics accusés reconstitués ; les modifications suivantes sont acceptées |
 
-Tests 1 à 5 passés le 12/12/2026 sur le site en ligne : organisateur sur ordinateur (Wi-Fi), joueur sur téléphone en 5G. Reprise en 3 s après le mode avion du joueur et en une dizaine de secondes après le retour du Wi-Fi de l'organisateur.
+Test 8 vérifié le 12/12/2026 en navigateur avec un faux réseau (BroadcastChannel) : partie, top accusé et modification suivante retrouvés. Tests 1 à 5 passés le 12/12/2026 sur le site en ligne : organisateur sur ordinateur (Wi-Fi), joueur sur téléphone en 5G. Reprise en 3 s après le mode avion du joueur et en une dizaine de secondes après le retour du Wi-Fi de l'organisateur.
 
 ## Pistes non retenues pour la version 1
 
-- **Hôte de secours** : faire reprendre la partie par un autre appareil demanderait de recopier l'état (et les jetons) sur un second appareil.
-- **Restauration par les joueurs** : chaque téléphone pourrait renvoyer son dernier top accusé à chaque reconnexion, pour reconstituer les pronostics si l'organisateur perdait son stockage. Sans intérêt tant que la partie elle-même (code, joueurs) vit sur un seul appareil.
+- **Hôte de secours actif** : un second appareil qui suivrait la partie en direct pour prendre le relais sans interruption. La récupération par les téléphones des joueurs (stratégie 6) couvre le besoin sans second organisateur.

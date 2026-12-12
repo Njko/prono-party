@@ -114,3 +114,73 @@ test("pronostic : accepté pendant le vote, renvoyé à la reconnexion, refusé 
   assert.deepEqual(partie.pronostics[1], ["c2", "c1"]);
   assert.equal(profil.refus, "ferme");
 });
+
+test("organisateur perdu : un nouvel organisateur en reprise retrouve le joueur à sa place et reçoit sa sauvegarde", async () => {
+  const reseau = fauxReseau();
+  const candidats = [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }];
+  const ancienne = { phase: "vote", candidats, n: 2, joueurs: {}, pronostics: {} };
+  const ancien = liaisonOrga({
+    rejoindre: reseau(),
+    partie: ancienne,
+    sauver() {},
+    etatPublic: (place) => ({ phase: ancienne.phase, nom: "Soirée", candidats, n: 2, joueurs: { 1: { prenom: "Léa" } }, monProno: ancienne.pronostics[place] ?? null }),
+    surProno: (place, liste) => {
+      ancienne.pronostics[place] = liste;
+      return { ok: true, liste };
+    },
+  });
+  const profil = { jeton: nouveauJeton(), prenom: "Léa" };
+  let copie = null;
+  const statuts = [];
+  const joueur = liaisonJoueur({
+    rejoindre: reseau(),
+    profil,
+    sauver() {},
+    surEtat: (e) => (copie = e),
+    surStatut: (s) => statuts.push(s),
+    etatLocal: () => copie,
+    delaiSecours: 10,
+  });
+  await attendre();
+  joueur.envoyerProno(["c2", "c1"]);
+  await attendre();
+  assert.equal(profil.place, 1);
+  assert.deepEqual(profil.recu, ["c2", "c1"]);
+
+  // L'ancien organisateur disparaît ; le nouveau part d'une partie vide.
+  ancien.fermer();
+  const nouvelle = { reprise: true, phase: "preparation", candidats: [], n: 1, joueurs: {}, pronostics: {} };
+  const sauvegardes = [];
+  liaisonOrga({
+    rejoindre: reseau(),
+    partie: nouvelle,
+    sauver() {},
+    etatPublic: () => ({}),
+    surSauvegarde: (place, data) => {
+      sauvegardes.push({ place, data });
+      return true;
+    },
+  });
+  await new Promise((ok) => setTimeout(ok, 40));
+  assert.equal(profil.place, 1, "le joueur garde sa place");
+  assert.equal(nouvelle.joueurs[1].jeton, profil.jeton);
+  assert.equal(sauvegardes.length, 1);
+  assert.equal(sauvegardes[0].place, 1);
+  assert.deepEqual(sauvegardes[0].data.recu, ["c2", "c1"]);
+  assert.equal(sauvegardes[0].data.etat.phase, "vote");
+  assert.equal(statuts.at(-1), "relie");
+  joueur.fermer();
+});
+
+test("hors reprise, une place demandée par un jeton inconnu n'est pas accordée", async () => {
+  const reseau = fauxReseau();
+  const partie = { phase: "vote", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }], n: 2, joueurs: { 3: { prenom: "Max", jeton: nouveauJeton() } }, pronostics: {} };
+  liaisonOrga({ rejoindre: reseau(), partie, sauver() {}, etatPublic: () => ({}) });
+  const profil = { jeton: nouveauJeton(), prenom: "Intrus", place: 7 };
+  const joueur = liaisonJoueur({ rejoindre: reseau(), profil, sauver() {}, surEtat() {}, delaiSecours: 10 });
+  await new Promise((ok) => setTimeout(ok, 40));
+  assert.equal(profil.place, 4, "nouvelle place, après les places prises");
+  assert.equal(partie.joueurs[7], undefined);
+  assert.equal(partie.joueurs[3].prenom, "Max");
+  joueur.fermer();
+});
