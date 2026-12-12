@@ -428,6 +428,7 @@ tr.rang-1 td { font-weight: 800; }
 tr.moi td { background: rgb(198 255 61 / 0.1); }
 tr.moi td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .etoile { color: var(--or); }
+.departages { margin: 0.75rem 0 0; padding-left: 1.1rem; font-size: 0.85rem; display: grid; gap: 0.3rem; }
 
 .classement-reel { list-style: none; counter-reset: reel; padding: 0; margin: 0.5rem 0 0; display: grid; gap: 0.35rem; }
 .classement-reel li { counter-increment: reel; display: flex; align-items: center; gap: 0.65rem; font-weight: 600; }

@@ -91,6 +91,20 @@ test("état reçu : pronostics, pronostic personnel et résultat vérifiés", ()
   assert.deepEqual(lireEtat({ ...base, phase: "resultats" }).resultat, ["c3", "c1"]);
 });
 
+test("état reçu : heures de mise en tête gardées pour les pronostics valides seulement", () => {
+  const etat = lireEtat({
+    phase: "resultats",
+    candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }],
+    n: 2,
+    joueurs: { 1: { prenom: "Léa" }, 2: { prenom: "Tom" }, 3: { prenom: "Sam" } },
+    pronostics: { 1: ["c1", "c2"], 2: ["c2", "c1"], 3: ["c1", "c2"] },
+    enTete: { 1: 1765560000000, 2: "midi", 3: -5, 4: 12 },
+    resultat: ["c1", "c2"],
+  });
+  assert.deepEqual(etat.enTete, { 1: 1765560000000 });
+  assert.deepEqual(lireEtat({ phase: "clos", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }] }).enTete, {});
+});
+
 test("brouillon d'un joueur reporté sur une liste de candidats modifiée", async () => {
   const { reporterBrouillon } = await import("../js/partie.js");
   const candidats = [

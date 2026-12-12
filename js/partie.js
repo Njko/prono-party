@@ -106,6 +106,11 @@ export function lireEtat(brut) {
     const valide = validerPronostic(liste, ids, n);
     if (joueurs[cle] && valide) pronostics[cle] = valide;
   }
+  // Heures de mise en tête (départage des ex aequo), seulement pour les pronostics gardés.
+  const enTete = {};
+  for (const [cle, heure] of Object.entries(brut.enTete && typeof brut.enTete === "object" ? brut.enTete : {})) {
+    if (pronostics[cle] && Number.isFinite(heure) && heure > 0) enTete[cle] = heure;
+  }
   return {
     phase: brut.phase,
     nom: nettoyerTexte(brut.nom),
@@ -113,6 +118,7 @@ export function lireEtat(brut) {
     n,
     joueurs,
     pronostics,
+    enTete,
     monProno: validerPronostic(brut.monProno, ids, n),
     resultat: brut.phase === "resultats" ? validerPronostic(brut.resultat, ids, n) : null,
   };

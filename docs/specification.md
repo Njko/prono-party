@@ -48,7 +48,13 @@ Pour chaque joueur, on calcule un **écart total** ; **le plus petit écart gagn
 1. Chaque candidat a une **place réelle** : sa place s'il est dans le top N réel, sinon **N + 1**.
 2. Pour chacun des N candidats pronostiqués, écart = | place pronostiquée − place réelle |.
 3. Écart total = somme des N écarts. Un pronostic parfait vaut 0.
-4. **Égalité** : passe devant le joueur qui a trouvé le vainqueur (1re place exacte). Si l'égalité demeure, les joueurs sont ex aequo.
+4. **Égalité d'écart**, départagée dans cet ordre :
+   1. **le plus de places exactes** (candidats pronostiqués à leur vraie place) ;
+   2. **la gagnante placée 1re le plus tôt** : parmi les joueurs dont le pronostic final met la vraie gagnante en 1re place, passe devant celui qui l'a en tête depuis le plus longtemps, c'est-à-dire dont la dernière mise en tête est la plus éloignée de la clôture. L'heure retenue est celle de **réception chez l'organisateur** (pas l'heure du téléphone, qu'on peut modifier) ; pour un joueur sans téléphone, c'est l'heure de saisie par l'organisateur. L'organisateur garde, par joueur, l'heure depuis laquelle son 1er candidat est en tête : elle change seulement quand le 1er candidat change, pas pour les autres modifications. Un joueur qui n'a pas mis la gagnante 1re passe après ceux qui l'ont fait ;
+   3. sinon, les joueurs sont **ex aequo** (même rang, le rang suivant saute : 1, 1, 3).
+
+   Le nombre de modifications n'est pas un critère : chaque modification part toute seule, et le compter pénaliserait un simple glisser.
+   Sous le classement, chaque égalité d'écart départagée est expliquée (places exactes, ou heures de mise en tête).
 
 Exemple, N = 3, résultat réel : A, B, C.
 
@@ -89,7 +95,7 @@ L'organisateur fait autorité : c'est lui qui accepte ou refuse un pronostic sel
 | --- | --- | --- |
 | Téléphone → organisateur | `bonjour` | prénom (accueil) |
 | Organisateur → téléphone | `place` | numéro de place attribué (accueil) |
-| Organisateur → téléphones | `etat` | phase, nom de la partie, candidats, N, prénoms et « a voté » de chaque joueur ; après la clôture, tous les pronostics ; après publication, le résultat réel et le classement |
+| Organisateur → téléphones | `etat` | phase, nom de la partie, candidats, N, prénoms et « a voté » de chaque joueur ; après la clôture, tous les pronostics et les heures de mise en tête (départage) ; après publication, le résultat réel et le classement |
 | Téléphone → organisateur | `prono` | liste ordonnée de N identifiants de candidats |
 | Organisateur → téléphone | `recu` | accusé de réception du pronostic (ou refus : vote non ouvert, vote clos, pronostic invalide) |
 
@@ -99,7 +105,7 @@ Toutes les données reçues sont vérifiées et nettoyées (prénom tronqué à 
 
 ### Persistance
 
-- **Organisateur** : tout l'état de la partie (candidats, phase, joueurs, pronostics, résultat) est enregistré dans `localStorage`. Si la page est rechargée ou le téléphone redémarre, la partie reprend où elle en était et les joueurs se reconnectent.
+- **Organisateur** : tout l'état de la partie (candidats, phase, joueurs, pronostics avec leur heure de mise en tête, résultat) est enregistré dans `localStorage`. Si la page est rechargée ou le téléphone redémarre, la partie reprend où elle en était et les joueurs se reconnectent.
 - **Joueur** : place, prénom et dernier pronostic dans `localStorage` ; le pronostic est renvoyé à la reconnexion s'il n'a pas été accusé.
 - **Un seul onglet organisateur** par partie (verrou Web Locks) ; une alerte prévient l'organisateur si la sauvegarde échoue. Détails et protocole de test : [robustesse.md](robustesse.md).
 

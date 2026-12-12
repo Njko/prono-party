@@ -1,7 +1,7 @@
 // Écrans et routeur (fragment d'URL « #/… »). Voir docs/specification.md.
 
 import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, nouveauJeton, lireEtat, validerPronostic, reporterBrouillon, BORNES } from "./partie.js";
-import { classement, detail } from "./score.js";
+import { classement, detail, heureEnTete } from "./score.js";
 import { MODELES } from "./modeles.js";
 import { liaisonOrga, liaisonJoueur, rejoindreTrystero } from "./liaison.js";
 
@@ -73,6 +73,7 @@ function chargerPartie(code) {
     const partie = store.get(`orga:${code}`);
     if (!partie) return null;
     partie.pronostics ??= {};
+    partie.enTete ??= {};
     parties.set(code, partie);
   }
   return parties.get(code);
@@ -146,6 +147,7 @@ function etatPublic(partie, place) {
     ),
     monProno: partie.pronostics[place] ?? null,
     pronostics: visibles ? partie.pronostics : {},
+    enTete: visibles ? partie.enTete : {},
     resultat: partie.phase === "resultats" ? partie.resultat : null,
   };
 }
@@ -154,6 +156,10 @@ function enregistrerProno(partie, place, liste) {
   if (partie.phase !== "vote") return { ok: false, raison: partie.phase === "preparation" ? "pas-ouvert" : "clos" };
   const valide = validerPronostic(liste, partie.candidats.map((c) => c.id), partie.n);
   if (!valide || !partie.joueurs[place]) return { ok: false, raison: "invalide" };
+  // Heure de réception chez l'organisateur (ou de sa saisie pour un joueur sans téléphone), jamais
+  // celle du téléphone : elle sert à départager les ex aequo (js/score.js).
+  partie.enTete ??= {};
+  partie.enTete[place] = heureEnTete(partie.pronostics[place], partie.enTete[place], valide, Date.now());
   partie.pronostics[place] = valide;
   sauverPartie(partie);
   return { ok: true, liste: valide };
@@ -396,7 +402,7 @@ function brancherPreparation(code) {
       erreur.hidden = false;
       return;
     }
-    const partie = chargerPartie(code) ?? { code, phase: "preparation", joueurs: {}, pronostics: {}, resultat: null };
+    const partie = chargerPartie(code) ?? { code, phase: "preparation", joueurs: {}, pronostics: {}, enTete: {}, resultat: null };
     if (partie.phase !== "preparation") return;
     partie.nom = nettoyerTexte(champ("nom").value);
     partie.candidats = candidats;
@@ -582,27 +588,42 @@ function blocPronostics(partie, resultat) {
 
 function blocClassement(partie, resultat, maPlace) {
   const noms = nomsCandidats(partie.candidats);
-  const lignes = classement(partie.pronostics, resultat);
+  const lignes = classement(partie.pronostics, resultat, partie.enTete);
   const premiers = lignes.filter((l) => l.rang === 1).map((l) => partie.joueurs[l.place]?.prenom).filter(Boolean);
+  const prenom = (l) => esc(partie.joueurs[l.place]?.prenom ?? "?");
+  // Explication de chaque égalité d'écart départagée, sous le tableau.
+  const departages = lignes
+    .map((l, i) => {
+      const prec = lignes[i - 1];
+      if (l.departage === "exactes")
+        return `${prenom(prec)} passe devant ${prenom(l)} (même écart) : ${prec.exactes} place${prec.exactes > 1 ? "s" : ""} exacte${prec.exactes > 1 ? "s" : ""} contre ${l.exactes}.`;
+      if (l.departage === "heure")
+        return `${prenom(prec)} passe devant ${prenom(l)} (même écart, mêmes places exactes) : la gagnante en tête ${
+          prec.trouveA ? `depuis ${heure(prec.trouveA)}` : "plus tôt"
+        }${l.trouveA ? `, contre ${heure(l.trouveA)}` : l.vainqueurTrouve ? "" : `, ${prenom(l)} ne l'avait pas en tête`}.`;
+      return "";
+    })
+    .filter(Boolean);
   return `
     <section class="carte podium">
       ${
         premiers.length
-          ? `<p class="surtitre centre">${premiers.length > 1 ? "Vainqueurs" : "Vainqueur"}</p>
+          ? `<p class="surtitre centre">${premiers.length > 1 ? "Vainqueurs ex æquo" : "Vainqueur"}</p>
              <p class="vainqueur"><span class="trophee" aria-hidden="true">🏆</span>${premiers.map(esc).join(" et ")}</p>`
           : `<p>Personne n'a voté.</p>`
       }
       <table class="tableau-classement">
-        <thead><tr><th>Rang</th><th>Joueur</th><th class="num">Écart</th></tr></thead>
+        <thead><tr><th>Rang</th><th>Joueur</th><th class="num">Écart</th><th class="num" title="Places exactes">Exactes</th></tr></thead>
         <tbody>${lignes
           .map(
             (l) =>
-              `<tr class="${l.place === maPlace ? "moi" : ""} ${l.rang <= 3 ? `rang-${l.rang}` : ""}"><td><span class="rang">${l.rang}</span></td><td>${esc(partie.joueurs[l.place]?.prenom ?? "?")}${
+              `<tr class="${l.place === maPlace ? "moi" : ""} ${l.rang <= 3 ? `rang-${l.rang}` : ""}"><td><span class="rang">${l.rang}</span></td><td>${prenom(l)}${
                 l.vainqueurTrouve ? ` <span class="etoile" title="A trouvé le vainqueur">★</span>` : ""
-              }</td><td class="num">${l.ecart}</td></tr>`
+              }</td><td class="num">${l.ecart}</td><td class="num">${l.exactes}</td></tr>`
           )
           .join("")}</tbody>
       </table>
+      ${departages.length ? `<ul class="departages doux">${departages.map((d) => `<li>${d}</li>`).join("")}</ul>` : ""}
       <h2>Le vrai classement</h2>
       <ol class="classement-reel">${resultat.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>
     </section>`;
@@ -852,7 +873,13 @@ function vueRegles() {
       <li>L'organisateur ferme le vote au début de l'annonce des résultats, puis saisit le classement réel.</li>
     </ol>
     <h2>Qui gagne ?</h2>
-    <p>Pour chaque candidat de votre top, on compte l'écart entre la place que vous aviez prévue et sa vraie place. Un candidat absent du vrai top compte comme s'il était juste après le dernier. <strong>Le plus petit écart total gagne.</strong> À égalité, passe devant celui qui a trouvé le vainqueur.</p>
+    <p>Pour chaque candidat de votre top, on compte l'écart entre la place que vous aviez prévue et sa vraie place. Un candidat absent du vrai top compte comme s'il était juste après le dernier. <strong>Le plus petit écart total gagne.</strong></p>
+    <p>À égalité d'écart, on départage dans cet ordre :</p>
+    <ol>
+      <li><strong>le plus de places exactes</strong> ;</li>
+      <li><strong>la gagnante placée 1re le plus tôt</strong> : on regarde depuis quand la vraie gagnante est en tête de votre top, d'après l'heure où l'organisateur a reçu ce pronostic (pas l'heure de votre téléphone). Les autres modifications ne comptent pas. Si vous ne l'avez pas mise 1re, vous passez après ceux qui l'ont fait ;</li>
+      <li>sinon, ex æquo.</li>
+    </ol>
     <div class="carte">
       <p class="titre-carte">Exemple, top 3, résultat réel : A, B, C.</p>
       <table>
