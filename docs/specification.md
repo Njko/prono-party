@@ -67,7 +67,7 @@ Le calcul vit dans un module pur (`js/score.js`), couvert par des tests `node --
 Reprise du labo d'agent_under_cover (commit `44883df`, `js/labo.js`) :
 
 - **WebRTC** via la bibliothèque [Trystero](https://github.com/dmotz/trystero) (licence MIT), copiée dans `vendor/`, sans CDN.
-- **Mise en relation** par des relais publics du protocole Nostr, listés dans `js/relais.js` et repris dans la CSP (`connect-src`). Les messages de mise en relation sont chiffrés avec le code de la partie ; les relais voient les adresses IP. Ensuite l'échange est direct et chiffré (DTLS). Le navigateur interroge des serveurs STUN publics pour découvrir son adresse.
+- **Mise en relation** par des relais publics du protocole Nostr, listés dans `js/relais.js` et repris dans la CSP (`connect-src`). Les messages de mise en relation sont chiffrés avec le code de la partie ; les relais voient les adresses IP. Ensuite l'échange est direct et chiffré (DTLS). Le navigateur interroge des serveurs STUN publics pour découvrir son adresse. Si la liaison directe échoue (NAT des opérateurs 4G/5G), elle passe par un relais TURN Metered (`js/turn.js`, ajouté le 2026-12-12).
 - **Topologie en étoile** : les téléphones se relient à l'organisateur, jamais entre eux.
 
 ### Places et salles
@@ -104,7 +104,7 @@ Toutes les données reçues sont vérifiées et nettoyées (prénom tronqué à 
 
 ### Si la liaison échoue
 
-Un réseau d'entreprise, l'isolation des appareils sur certains Wi-Fi ou un opérateur mobile peuvent bloquer WebRTC (la V1 n'a pas de relais TURN). Pour ne pas perdre un joueur :
+Un réseau d'entreprise, l'isolation des appareils sur certains Wi-Fi ou un opérateur mobile peuvent bloquer WebRTC (le relais TURN en rattrape la plupart). Pour ne pas perdre un joueur :
 
 - une pastille indique l'état de la liaison, chez l'organisateur (joueurs reliés) comme chez le joueur ;
 - au bout de 20 secondes sans liaison, le joueur est invité à essayer un autre réseau (4G/5G ou Wi-Fi) ;
@@ -125,8 +125,8 @@ Le tableau de bord de l'organisateur est lisible au vidéoprojecteur ou sur la t
 ## Contraintes techniques
 
 - Site statique : HTML, CSS, JavaScript (modules ES), sans framework, sans dépendance npm ni étape de build ; publié sur GitHub Pages depuis `main`.
-- CSP stricte en balise meta : `default-src 'self'`, `connect-src 'self'` plus les seuls relais listés. Pas de script ni de style écrit dans le HTML.
-- Aucun autre domaine contacté (ni CDN, ni police web, ni analytics), en dehors des relais et des serveurs STUN.
+- CSP stricte en balise meta : `default-src 'self'`, `connect-src 'self'` plus les seuls relais listés et l'API du relais TURN. Pas de script ni de style écrit dans le HTML.
+- Aucun autre domaine contacté (ni CDN, ni police web, ni analytics), en dehors des relais, des serveurs STUN et du relais TURN.
 - Tests `node --test` (Node 18+) : calcul des points, validation des messages, modèles de candidats.
 - Hors ligne et application installable (service worker, manifeste) : souhaitable, pas indispensable pour la V1.
 

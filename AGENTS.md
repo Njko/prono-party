@@ -33,6 +33,16 @@ npm start   # serveur local : http://localhost:8000
 
 `#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur (selon la phase : préparation, vote, clos, résultats), `#/orga/<code>/saisie/<place>` pronostic saisi par l'organisateur pour un joueur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur (prénom, puis attente et candidats) ; `#/regles` règles.
 
+## Liaison réseau (comment ça marche)
+
+- `js/app.js` ouvre **une seule liaison à la fois** (`assurerLiaison`) : organisateur (`liaisonOrga`) ou joueur (`liaisonJoueur`), toutes deux dans `js/liaison.js`, indépendantes du transport : elles reçoivent une fonction `rejoindre(salle)`.
+- En production, `rejoindre` vient de `rejoindreTrystero(code)` : il charge `vendor/trystero.min.js` et, **en parallèle**, `serveursTurn()` (`js/turn.js`), puis ouvre les salles `<code>-accueil` et `<code>-<place>` avec `appId`, le code comme mot de passe, les relais Nostr (`relayConfig`) et les serveurs TURN (`turnConfig`, ajoutés aux STUN par défaut de Trystero ; ne pas passer `rtcConfig.iceServers`, qui remplacerait ces STUN).
+- `serveursTurn()` appelle `https://prono-party.metered.live/api/v1/turn/credentials?apiKey=…`, ne garde que les entrées `turn:`/`turns:` avec identifiants (`nettoyerServeurs`), les met en cache 6 h dans `localStorage` (`prono:turn`) et **ne lève jamais** : erreur, refus ou délai de 4 s → `[]`, liaison sans relais.
+- Messages : accueil `bonjour` → `place` ; salle du joueur `etat` (organisateur → joueur), `prono` → `recu`. L'organisateur fait autorité ; tout message reçu passe par `js/partie.js`.
+- Piège Trystero 0.27 : `onPeerJoin`, `onPeerLeave` et `onMessage` reçoivent un objet `{ peerId, … }`, pas une chaîne (`idPair`).
+- Tests : `tests/faux-reseau.js` remplace Trystero en mémoire ; `tests/turn.test.js` couvre `js/turn.js` avec un faux `fetch`. Pour un test navigateur sans réseau, remplacer `vendor/trystero.min.js` par un faux à base de `BroadcastChannel`.
+- Vérifier le relais : dans la page en ligne, `serveursTurn()` puis deux `RTCPeerConnection` avec `iceTransportPolicy: "relay"` doivent échanger un message (candidats de type `relay`).
+
 ## Règles à respecter
 
 - **Pas d'autre domaine contacté** que les relais de `js/relais.js`, le TURN de `js/turn.js` (et les serveurs STUN du navigateur) : ni CDN, ni police web, ni API, ni analytics. Une dépendance tierce se copie dans `vendor/`.
