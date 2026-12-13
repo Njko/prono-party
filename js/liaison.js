@@ -72,26 +72,46 @@ export function liaisonOrga({
   // Une partie récupérée (nouvelle partie enregistrée, sans identifiant) en reçoit un nouveau.
   if (!partie.hote) {
     partie.hote = nouveauJeton();
+    partie.hoteDepuis = Date.now();
     sauver();
   }
   const etatSigne = (n) => ({ ...etatPublic(n), hote: partie.hote });
 
-  // Les pages d'organisateur d'une même partie se signalent entre elles dans la salle « hotes » :
-  // une seconde page ouverte (autre onglet, autre appareil, « Récupérer ») est signalée à l'écran.
-  const autres = new Set();
+  // Les pages d'organisateur d'une même partie se signalent entre elles dans la salle « hotes ».
+  // Deux pages ne doivent jamais organiser en même temps : la plus ancienne (partie.hoteDepuis, gardé
+  // d'un rechargement à l'autre) garde la main, l'autre se met en pause (elle quitte toutes les salles
+  // des joueurs et n'envoie plus rien). Une page « Récupérer » s'efface donc devant l'organisateur
+  // d'origine s'il est encore là. « Prendre la main » (hoteDepuis = 0) inverse l'ordre.
+  let pause = false;
+  const autres = new Map(); // pair → { pause }
   const hotes = rejoindre("hotes");
   const presence = hotes.makeAction("hote");
   hotes.onError?.(() => {});
-  hotes.onPeerJoin((p) => envoyer(presence, { hote: partie.hote }, idPair(p)));
+  const maPresence = () => ({ hote: partie.hote, depuis: partie.hoteDepuis ?? 0, pause });
+  hotes.onPeerJoin((p) => envoyer(presence, maPresence(), idPair(p)));
   presence.onMessage((data, expediteur) => {
     const h = lireHote(data?.hote);
     if (ferme || !h || h === partie.hote) return;
-    autres.add(idPair(expediteur));
+    autres.set(idPair(expediteur), { pause: Boolean(data?.pause) });
+    const depuis = Number(data?.depuis);
+    const prioritaire = Number.isFinite(depuis) && !data?.pause &&
+      (depuis < (partie.hoteDepuis ?? 0) || (depuis === (partie.hoteDepuis ?? 0) && h < partie.hote));
+    if (prioritaire) mettreEnPause();
     surChange();
   });
   hotes.onPeerLeave((p) => {
     if (autres.delete(idPair(p))) surChange();
   });
+
+  function mettreEnPause() {
+    if (pause) return;
+    pause = true;
+    accueil.leave();
+    salles.forEach(({ room }) => room.leave());
+    salles.clear();
+    pairs.clear();
+    envoyer(presence, maPresence());
+  }
 
   const accueil = rejoindre("accueil");
   const bonjour = accueil.makeAction("bonjour");
@@ -100,7 +120,7 @@ export function liaisonOrga({
 
   bonjour.onMessage((data, expediteur) => {
     const pair = idPair(expediteur);
-    if (ferme || !jetonValide(data?.jeton)) return;
+    if (ferme || pause || !jetonValide(data?.jeton)) return;
     const prenom = nettoyerPrenom(data?.prenom);
     if (!prenom) return;
     const aCeJeton = (j) => j.jeton === data.jeton || (Array.isArray(j.jetons) && j.jetons.includes(data.jeton));
@@ -127,7 +147,14 @@ export function liaisonOrga({
     } else {
       const prises = Object.keys(partie.joueurs).map(Number);
       if (prises.length >= BORNES.joueursMax) return envoyer(place, { plein: true }, pair);
-      n = prises.length ? Math.max(...prises) + 1 : 1;
+      if (partie.reprise) {
+        // Partie récupérée : les petits numéros sont ceux des joueurs de l'ancien organisateur, pas
+        // encore tous revenus. Un nouveau venu prend la plus haute place libre pour n'en évincer aucun.
+        n = BORNES.joueursMax;
+        while (partie.joueurs[n]) n--;
+      } else {
+        n = prises.length ? Math.max(...prises) + 1 : 1;
+      }
       partie.joueurs[n] = { prenom, jeton: data.jeton };
     }
     sauver();
@@ -138,7 +165,7 @@ export function liaisonOrga({
   });
 
   function ouvrir(n) {
-    if (salles.has(n)) return;
+    if (pause || salles.has(n)) return;
     const room = rejoindre(String(n));
     const etat = room.makeAction("etat");
     const prono = room.makeAction("prono");
@@ -170,6 +197,7 @@ export function liaisonOrga({
   }
 
   function diffuser() {
+    if (pause) return;
     for (const [n, { etat }] of salles) envoyer(etat, etatSigne(n));
   }
 
@@ -182,10 +210,14 @@ export function liaisonOrga({
     relies: () => new Set(pairs.values()),
     /** Vrai si une autre page d'organisateur de cette partie est ouverte en ce moment. */
     autreHote: () => autres.size > 0,
+    /** Vrai si l'autre page ouverte est en pause (cette page garde la main). */
+    autreEnPause: () => [...autres.values()].every((a) => a.pause),
+    /** Vrai si cette page s'est effacée devant une autre page d'organisateur plus ancienne. */
+    enPause: () => pause,
     fermer() {
       ferme = true;
       hotes.leave();
-      accueil.leave();
+      if (!pause) accueil.leave();
       salles.forEach(({ room }) => room.leave());
     },
   };

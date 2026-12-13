@@ -464,6 +464,13 @@ tr.moi td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .pronos { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
 .pronos li { padding: 0.7rem 0.9rem; border-radius: var(--rayon); background: var(--surface); border: 1px solid var(--bord-doux); color: #d9d4f5; }
 .pronos li strong { color: var(--texte); }
+.pronos .prono-joueur h3 { margin: 0 0 0.45rem; font-size: 1rem; color: var(--texte); display: flex; justify-content: space-between; gap: 0.5rem; }
+.top-prono { list-style: none; counter-reset: prono; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
+.top-prono li { counter-increment: prono; display: flex; align-items: center; gap: 0.6rem; padding: 0; border: 0; background: none; border-radius: 0; }
+.top-prono li::before { content: counter(prono); flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 6px; background: var(--surface-3); color: var(--texte); font-size: 0.8rem; font-weight: 800; }
+.top-prono .nom-prono { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.top-prono .verdict { flex: none; color: var(--doux); font-size: 0.85em; font-variant-numeric: tabular-nums; }
+.top-prono .verdict.exact { color: var(--succes); font-weight: 700; }
 
 /* --- Accueil et règles -------------------------------------------------------------------------- */
 .accroche {

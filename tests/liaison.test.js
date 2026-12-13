@@ -276,3 +276,57 @@ test("organisateur disparu : le téléphone suit la nouvelle page après le dél
   orgaB.fermer();
   joueurL.fermer();
 });
+
+test("doublon d'hôte : la page la plus récente se met en pause et n'émet plus rien", async () => {
+  const reseau = fauxReseau();
+  const base = (nom) => ({ nom, phase: "preparation", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }], n: 2, joueurs: {} });
+  const etatDe = (partie) => () => ({ phase: partie.phase, nom: partie.nom, candidats: partie.candidats, n: partie.n, joueurs: {} });
+  const partieA = base("A");
+  const orgaA = liaisonOrga({ rejoindre: reseau(), partie: partieA, sauver() {}, etatPublic: etatDe(partieA) });
+  const profil = { jeton: nouveauJeton(), prenom: "Léa" };
+  liaisonJoueur({ rejoindre: reseau(), profil, sauver() {}, surEtat() {} });
+  await attendre();
+  const partieB = { ...base("B"), joueurs: JSON.parse(JSON.stringify(partieA.joueurs)), hote: nouveauJeton(), hoteDepuis: partieA.hoteDepuis + 1000 };
+  const orgaB = liaisonOrga({ rejoindre: reseau(), partie: partieB, sauver() {}, etatPublic: etatDe(partieB) });
+  await attendre();
+  assert.ok(orgaB.enPause(), "la page récente s'efface");
+  assert.ok(!orgaA.enPause(), "la page d'origine garde la main");
+  assert.ok(orgaA.autreHote() && orgaA.autreEnPause());
+  assert.deepEqual(orgaB.relies(), new Set());
+  assert.deepEqual(orgaA.relies(), new Set([profil.place]));
+  // Un nouveau joueur n'est inscrit que par la page qui a la main.
+  liaisonJoueur({ rejoindre: reseau(), profil: { jeton: nouveauJeton(), prenom: "Tom" }, sauver() {}, surEtat() {} });
+  await attendre();
+  assert.equal(Object.keys(partieA.joueurs).length, 2);
+  assert.equal(Object.keys(partieB.joueurs).length, 1);
+});
+
+test("« Prendre la main » (hoteDepuis = 0) : c'est l'autre page qui se met en pause", async () => {
+  const reseau = fauxReseau();
+  const base = (nom) => ({ nom, phase: "preparation", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }], n: 2, joueurs: {} });
+  const etatDe = (partie) => () => ({ phase: partie.phase, nom: partie.nom, candidats: partie.candidats, n: partie.n, joueurs: {} });
+  const partieA = base("A");
+  const orgaA = liaisonOrga({ rejoindre: reseau(), partie: partieA, sauver() {}, etatPublic: etatDe(partieA) });
+  await attendre();
+  const partieB = { ...base("B"), hote: nouveauJeton(), hoteDepuis: 0 };
+  const orgaB = liaisonOrga({ rejoindre: reseau(), partie: partieB, sauver() {}, etatPublic: etatDe(partieB) });
+  await attendre();
+  assert.ok(orgaA.enPause());
+  assert.ok(!orgaB.enPause());
+});
+
+test("reprise : un nouveau venu prend la plus haute place libre et n'évince pas un ancien joueur", async () => {
+  const reseau = fauxReseau();
+  const partie = { reprise: true, phase: "preparation", candidats: [], n: 1, joueurs: {}, pronostics: {} };
+  liaisonOrga({ rejoindre: reseau(), partie, sauver() {}, etatPublic: () => ({}) });
+  const nico = { jeton: nouveauJeton(), prenom: "Nicolas" };
+  liaisonJoueur({ rejoindre: reseau(), profil: nico, sauver() {}, surEtat() {} });
+  await attendre();
+  assert.equal(nico.place, 40);
+  // L'ancienne joueuse n° 1 revient ensuite avec sa place : elle la retrouve.
+  const laetitia = { jeton: nouveauJeton(), prenom: "Laetitia", place: 1 };
+  liaisonJoueur({ rejoindre: reseau(), profil: laetitia, sauver() {}, surEtat() {}, delaiSecours: 10 });
+  await new Promise((ok) => setTimeout(ok, 40));
+  assert.equal(laetitia.place, 1);
+  assert.equal(partie.joueurs[1].prenom, "Laetitia");
+});

@@ -270,6 +270,7 @@ function vueOrga(code, sousRoute, place) {
   store.set("orga:dernier", code);
   const l = demarrerOrga(code, partie);
   garderEcranAllume();
+  if (l.objet?.enPause?.()) return vuePauseOrga(code);
   if (partie.reprise && !partie.candidats.length) return vueAttenteReprise(code, l);
   if (sousRoute === "saisie" && partie.joueurs[place]) return vueSaisieOrga(partie, place);
   const relies = l.objet?.relies() ?? new Set();
@@ -284,7 +285,11 @@ function vueOrga(code, sousRoute, place) {
       <p class="doux" data-annonce="phase">${PHASE_ORGA[partie.phase]}</p>
       ${
         l.objet?.autreHote?.()
-          ? `<div class="statut-envoi statut-ko" role="alert"><strong>Une autre page d'organisateur est ouverte pour cette partie</strong><span>Sur un autre onglet ou un autre appareil. Fermez-en une : les téléphones restent sur la première qu'ils ont connue et ignorent l'autre, mais deux pages finissent par se contredire.</span></div>`
+          ? `<div class="statut-envoi statut-ko" role="alert"><strong>Une autre page d'organisateur est ouverte pour cette partie</strong><span>${
+              l.objet.autreEnPause()
+                ? "Sur un autre onglet ou un autre appareil. Elle est en pause : c'est cette page-ci qui organise. Vous pouvez fermer l'autre."
+                : "Sur un autre onglet ou un autre appareil. Fermez-en une pour que les joueurs ne reçoivent pas d'informations contradictoires."
+            }</span></div>`
           : ""
       }
       ${
@@ -483,6 +488,21 @@ function brancherPreparation(code) {
   });
 }
 
+function vuePauseOrga(code) {
+  return `
+    <header class="entete">
+      <p class="surtitre">Organisateur · partie ${esc(code)}</p>
+      <h1>Page en pause</h1>
+    </header>
+    <div class="statut-envoi statut-ko" role="alert">
+      <strong>Une autre page organise déjà cette partie.</strong>
+      <span>Sur un autre onglet ou un autre appareil. Pour que les joueurs ne reçoivent pas d'informations contradictoires, cette page-ci n'envoie plus rien et ne reçoit plus les pronostics.</span>
+    </div>
+    <p>Le plus simple est de fermer cette page et de continuer sur l'autre.</p>
+    <p class="doux">Si l'autre page ne sert plus (appareil éteint, onglet oublié), vous pouvez reprendre la main ici : l'autre page se mettra en pause à son tour.</p>
+    <div class="actions"><button type="button" class="btn" data-action="prendre-main">Prendre la main ici</button></div>`;
+}
+
 function vueAttenteReprise(code, l) {
   return `
     <header class="entete">
@@ -574,6 +594,13 @@ function actionOrga(action, bouton, code) {
   const partie = chargerPartie(code);
   if (!partie) return;
   switch (action) {
+    case "prendre-main":
+      // Priorité la plus haute (la plus petite) : l'autre page se mettra en pause en nous voyant.
+      partie.hoteDepuis = -Date.now();
+      sauverPartie(partie);
+      liaison?.objet?.fermer();
+      liaison = null;
+      return rendre();
     case "partager-lien":
       return partagerLien(partie);
     case "modifier":
@@ -625,16 +652,23 @@ function demanderCloture(code) {
   dialogueCloture.returnValue = "";
   dialogueCloture.showModal();
 }
-document.getElementById("cloture-non").addEventListener("click", () => dialogueCloture.close("non"));
-document.getElementById("cloture-oui").addEventListener("click", () => dialogueCloture.close("oui"));
-dialogueCloture.addEventListener("close", () => {
+// La clôture se fait directement au clic sur « Fermer », pas dans l'événement « close » de la fenêtre :
+// certains navigateurs (dont celui intégré à l'appli Claude) ne le déclenchaient pas, et le vote
+// restait ouvert sans rien dire.
+function cloturer() {
   const partie = codeCloture && chargerPartie(codeCloture);
-  if (dialogueCloture.returnValue === "oui" && partie?.phase === "vote") {
-    partie.phase = "clos";
-    changerPartie(partie);
-    app.focus({ preventScroll: true });
-    return;
-  }
+  codeCloture = null;
+  if (dialogueCloture.open) dialogueCloture.close("oui");
+  if (partie?.phase !== "vote") return;
+  partie.phase = "clos";
+  changerPartie(partie);
+  app.focus({ preventScroll: true });
+}
+document.getElementById("cloture-non").addEventListener("click", () => dialogueCloture.close("non"));
+document.getElementById("cloture-oui").addEventListener("click", cloturer);
+dialogueCloture.addEventListener("close", () => {
+  if (dialogueCloture.returnValue === "oui") return cloturer();
+  codeCloture = null;
   app.querySelector('[data-action="fermer-vote"]')?.focus();
 });
 
@@ -745,16 +779,31 @@ const nomsCandidats = (candidats) => new Map(candidats.map((c) => [c.id, c.nom])
 /** partie : { candidats, joueurs, pronostics } ; resultat : top réel ou null (pas encore publié). */
 function blocPronostics(partie, resultat) {
   const noms = nomsCandidats(partie.candidats);
-  const lignes = Object.entries(partie.joueurs)
-    .filter(([k]) => partie.pronostics[k])
-    .map(([k, j]) => {
+  // Après les résultats, les joueurs sont dans l'ordre du classement ; avant, dans l'ordre d'arrivée.
+  const places = resultat
+    ? classement(partie.pronostics, resultat, partie.enTete).map((l) => String(l.place))
+    : Object.keys(partie.joueurs).filter((k) => partie.pronostics[k]);
+  const blocs = places
+    .filter((k) => partie.joueurs[k] && partie.pronostics[k])
+    .map((k) => {
       const prono = partie.pronostics[k];
       const ecarts = resultat ? detail(prono, resultat) : null;
-      return `<li><strong>${esc(j.prenom)}</strong> : ${prono
-        .map((id, i) => `${esc(noms.get(id))}${ecarts ? ` <span class="doux">(${ecarts[i].ecart})</span>` : ""}`)
-        .join(", ")}</li>`;
+      const total = ecarts ? ecarts.reduce((t, e) => t + e.ecart, 0) : null;
+      const ligne = (id, i) => {
+        const e = ecarts?.[i];
+        const verdict = !e
+          ? ""
+          : e.ecart === 0
+            ? `<span class="verdict exact">✓ pile</span>`
+            : `<span class="verdict">${e.horsTop ? "hors top" : `rang réel ${e.reelle}`} · +${e.ecart}</span>`;
+        return `<li><span class="nom-prono">${esc(noms.get(id))}</span>${verdict}</li>`;
+      };
+      return `<li class="prono-joueur">
+          <h3>${esc(partie.joueurs[k].prenom)}${total === null ? "" : ` <span class="doux">écart ${total}</span>`}</h3>
+          <ol class="top-prono">${prono.map(ligne).join("")}</ol>
+        </li>`;
     });
-  return `<h2>Les pronostics</h2>${lignes.length ? `<ul class="pronos">${lignes.join("")}</ul>` : `<p class="doux">Aucun pronostic.</p>`}`;
+  return `<h2>Les pronostics</h2>${blocs.length ? `<ul class="pronos">${blocs.join("")}</ul>` : `<p class="doux">Aucun pronostic.</p>`}`;
 }
 
 function blocClassement(partie, resultat, maPlace) {
@@ -838,9 +887,12 @@ function vueJoueur(code) {
       profil,
       sauver: () => sauverProfil(code, profil),
       surEtat: (etat) => {
+        // L'organisateur renvoie l'état à chaque reconnexion d'un téléphone : on ne redessine l'écran
+        // que s'il a changé, sinon il « saute » à chaque arrivée d'un joueur.
+        const inchange = JSON.stringify(store.get(`etat:${code}`)) === JSON.stringify(etat);
         store.set(`etat:${code}`, etat);
         envoiAutomatique(code, profil, etat);
-        if (surCettePage()) rendre();
+        if (!inchange && surCettePage()) rendre();
       },
       surStatut: (s) => {
         statutJoueur = s;
