@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lireReglesLoto, validerGrille, lireTirage, tirerBoule, tirageFini, resultatTirage, classementLoto, bonsNumeros } from "../js/loto.js";
+import { lireReglesLoto, validerGrille, lireTirage, tirerBoule, tirageFini, resultatTirage, classementLoto, bonsNumeros, proximite } from "../js/loto.js";
 import { lireEtat, validerProno } from "../js/partie.js";
 import { classementSansOrdre } from "../js/score.js";
 
@@ -61,7 +61,7 @@ test("classement : bons numéros, puis bonus, sinon ex aequo", () => {
     [2, 3, false, 1, null],
     [1, 2, true, 2, null],
     [3, 2, false, 3, "bonus"],
-    [4, 2, false, 3, null],
+    [4, 2, false, 4, "proches"],
   ]);
   assert.deepEqual(bonsNumeros([1, 9, 10, 11, 12, 7], { numeros: [1], bonus: null }), { numeros: [1], bonus: false });
 });
@@ -96,5 +96,27 @@ test("partie sans ordre : un point par candidat du vrai top, la gagnante départ
     [3, 1, 2, null],
     [1, 1, 3, "gagnante"],
     [4, 0, 4, null],
+  ]);
+});
+
+test("peu de joueurs : numéros les plus proches, puis bonus le plus proche", () => {
+  const tirage = { numeros: [10, 20, 30, 40, 49], bonus: 6 };
+  assert.deepEqual(proximite([9, 21, 33, 1, 45, 5], tirage), { ecarts: [1, 1, 3, 9, 4], numeros: 18, bonus: 1 });
+  const lignes = classementLoto(
+    {
+      1: [1, 2, 3, 4, 5, 6], // écart 9+8+7+6+5 = 35, bonus trouvé
+      2: [11, 19, 31, 39, 48, 12], // écart 5, bonus à 6
+      3: [12, 18, 32, 38, 47, 7], // écart 10, bonus à 1
+      4: [12, 18, 32, 38, 47, 4], // écart 10, bonus à 2
+      5: [12, 18, 32, 38, 47, 8], // idem 4 : ex aequo
+    },
+    tirage
+  );
+  assert.deepEqual(lignes.map((l) => [l.place, l.ecart, l.rang, l.departage]), [
+    [1, 35, 1, null],
+    [2, 5, 2, "bonus"],
+    [3, 10, 3, "proches"],
+    [4, 10, 4, "bonus-proche"],
+    [5, 10, 4, null],
   ]);
 });

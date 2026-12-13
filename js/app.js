@@ -1202,11 +1202,20 @@ function blocClassementLoto(partie, maPlace) {
   const lignes = classementLoto(partie.pronostics, partie.tirage);
   const prenom = (l) => esc(partie.joueurs[l.place]?.prenom ?? "?");
   const notes = lignes
-    .map((l, i) => (l.departage === "bonus" ? `${prenom(lignes[i - 1])} passe devant ${prenom(l)} (autant de bons numéros) grâce au numéro bonus.` : ""))
+    .map((l, i) => {
+      const prec = lignes[i - 1];
+      if (l.departage === "bonus") return `${prenom(prec)} passe devant ${prenom(l)} (autant de bons numéros) grâce au numéro bonus.`;
+      if (l.departage === "proches")
+        return `${prenom(prec)} passe devant ${prenom(l)} (autant de bons numéros) : numéros plus proches des boules tirées, écart total ${prec.ecart} contre ${l.ecart}.`;
+      if (l.departage === "bonus-proche")
+        return `${prenom(prec)} passe devant ${prenom(l)} (mêmes numéros à égalité) : bonus plus proche du bonus tiré, à ${prec.ecartBonus} contre ${l.ecartBonus}.`;
+      return "";
+    })
     .filter(Boolean);
   const colonnes = [
-    { titre: `<span aria-hidden="true">Numéros</span><span class="sr-only">Bons numéros</span>`, valeur: (l) => l.bons },
+    { titre: `<span aria-hidden="true">Bons</span><span class="sr-only">Bons numéros</span>`, valeur: (l) => l.bons },
     { titre: "Bonus", valeur: (l) => (l.bonus ? `✓<span class="sr-only"> trouvé</span>` : "") },
+    { titre: `<span aria-hidden="true">Écart</span><span class="sr-only">Écart des numéros aux boules tirées</span>`, valeur: (l) => l.ecart },
   ];
   return podium(partie, lignes, maPlace, colonnes, notes, `<h2>Le tirage</h2>${vueTirage(partie.loto, partie.tirage, false)}`);
 }
@@ -1532,7 +1541,13 @@ function vueRegles() {
     <p>L'organisateur peut décider que l'ordre ne compte pas. Chacun choisit alors N candidats sans les classer, et marque <strong>un point par candidat qui finit dans le vrai top N</strong>. Le plus de points gagne ; à égalité, passe devant celui qui avait choisi la gagnante ; sinon, ex æquo.</p>
     <h2>Le loto</h2>
     <p>Comme au Loto : chacun coche ses numéros (par exemple 5 parmi 49) et <strong>un numéro bonus parmi 12</strong>, jusqu'à la clôture du vote. L'organisateur lance ensuite le tirage au sort, boule après boule, en direct sur tous les téléphones, puis le numéro bonus.</p>
-    <p><strong>Le plus de bons numéros gagne.</strong> À égalité, le numéro bonus trouvé départage ; sinon, ex æquo.</p>
+    <p><strong>Le plus de bons numéros gagne.</strong> À égalité, on départage dans cet ordre :</p>
+    <ol>
+      <li><strong>le numéro bonus trouvé</strong> ;</li>
+      <li><strong>les numéros les plus proches</strong> : pour chaque numéro joué, on compte l'écart avec la boule tirée la plus proche (0 pour un bon numéro), et le plus petit total passe devant. Utile à peu de joueurs, quand personne n'a de bon numéro ;</li>
+      <li><strong>le bonus le plus proche</strong> du bonus tiré ;</li>
+      <li>sinon, ex æquo.</li>
+    </ol>
     <p><a class="btn" href="#/">Retour</a></p>`;
 }
 

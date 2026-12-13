@@ -2,7 +2,8 @@
 //
 // Comme le Loto de la Française des jeux : chaque joueur coche K numéros parmi 1…M et un numéro bonus
 // parmi 1…12. L'organisateur tire au sort K boules, puis le numéro bonus. Le classement se fait au
-// nombre de bons numéros, puis au bonus trouvé ; sinon ex aequo.
+// nombre de bons numéros, puis au bonus trouvé, puis (utile à peu de joueurs) aux numéros les plus
+// proches des boules tirées, puis au bonus le plus proche ; sinon ex aequo.
 //
 // Une grille (pronostic ou tirage complet) est une liste de K + 1 entiers : les K numéros dans l'ordre
 // croissant (pour un pronostic) ou de tirage (pour le résultat), puis le numéro bonus.
@@ -77,24 +78,45 @@ export function bonsNumeros(grille, tirage) {
 }
 
 /**
- * Classement des joueurs d'un loto : le plus de bons numéros, puis le bonus trouvé, sinon ex aequo.
+ * Proximité d'une grille au tirage : pour chaque numéro joué, l'écart à la boule tirée la plus proche
+ * (0 pour un bon numéro), additionné ; et l'écart entre le bonus joué et le bonus tiré (null si pas
+ * encore tiré).
+ */
+export function proximite(grille, tirage) {
+  const tires = tirage?.numeros ?? [];
+  const ecarts = grille.slice(0, -1).map((x) => (tires.length ? Math.min(...tires.map((t) => Math.abs(x - t))) : 0));
+  return { ecarts, numeros: ecarts.reduce((a, b) => a + b, 0), bonus: tirage?.bonus == null ? null : Math.abs(grille.at(-1) - tirage.bonus) };
+}
+
+/**
+ * Classement des joueurs d'un loto : le plus de bons numéros, puis le bonus trouvé, puis le plus petit
+ * écart total des numéros aux boules tirées, puis le bonus le plus proche ; sinon ex aequo.
  * grilles : { [place]: grille } ; tirage : { numeros, bonus }.
- * Renvoie [{ place, bons, bonus, rang, departage }], du meilleur au moins bon ; departage vaut « bonus »
- * quand le bonus a séparé deux joueurs ayant autant de bons numéros.
+ * Renvoie [{ place, bons, bonus, ecart, ecartBonus, rang, departage }], du meilleur au moins bon ;
+ * departage dit ce qui a séparé la ligne de la précédente à égalité de bons numéros : « bonus »,
+ * « proches » ou « bonus-proche » (sinon null).
  */
 export function classementLoto(grilles, tirage) {
   const lignes = Object.entries(grilles)
     .filter(([, g]) => Array.isArray(g) && g.length > 1)
     .map(([place, g]) => {
       const { numeros, bonus } = bonsNumeros(g, tirage);
-      return { place: Number(place), bons: numeros.length, bonus };
+      const p = proximite(g, tirage);
+      return { place: Number(place), bons: numeros.length, bonus, ecart: p.numeros, ecartBonus: p.bonus ?? 0 };
     });
-  const avant = (a, b) => b.bons - a.bons || Number(b.bonus) - Number(a.bonus);
+  const avant = (a, b) => b.bons - a.bons || Number(b.bonus) - Number(a.bonus) || a.ecart - b.ecart || a.ecartBonus - b.ecartBonus;
   lignes.sort((a, b) => avant(a, b) || a.place - b.place);
   lignes.forEach((l, i) => {
     const prec = lignes[i - 1];
     l.rang = prec && avant(prec, l) === 0 ? prec.rang : i + 1;
-    l.departage = prec && prec.bons === l.bons && l.rang !== prec.rang ? "bonus" : null;
+    l.departage =
+      !prec || prec.bons !== l.bons || l.rang === prec.rang
+        ? null
+        : prec.bonus !== l.bonus
+          ? "bonus"
+          : prec.ecart !== l.ecart
+            ? "proches"
+            : "bonus-proche";
   });
   return lignes;
 }
