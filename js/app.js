@@ -953,9 +953,14 @@ function vueGrille(cible, loto, grille) {
     <div class="grille-resume" aria-hidden="true">${choisis.map((x) => boule(x)).join("")}${Array.from({ length: r.nombres - choisis.length }, () => boule("?", "boule-vide")).join("")}${boule(grille.bonus ?? "?", grille.bonus ? "boule-bonus" : "boule-bonus boule-vide")}</div>
     <h3 id="titre-numeros-${esc(cible)}">${pluriel(r.nombres, "numéro", "numéros")} à cocher <span class="doux">(${grille.numeros.length}/${r.nombres})</span></h3>
     <div class="grille-loto" role="group" aria-labelledby="titre-numeros-${esc(cible)}">${numeros}</div>
-    ${plein ? `<p class="doux">Grille complète : décochez un numéro pour en choisir un autre.</p>` : ""}
+    ${plein ? `<p class="ok">Pour changer un numéro, touchez-le pour le décocher, puis cochez-en un autre.</p>` : ""}
     <h3 id="titre-bonus-${esc(cible)}">Numéro bonus <span class="doux">(1 parmi ${r.bonus})</span></h3>
-    <div class="grille-loto grille-bonus" role="group" aria-labelledby="titre-bonus-${esc(cible)}">${bonus}</div>`;
+    <div class="grille-loto grille-bonus" role="group" aria-labelledby="titre-bonus-${esc(cible)}">${bonus}</div>
+    ${
+      grille.numeros.length || grille.bonus
+        ? `<div class="actions"><button type="button" class="btn" data-action="loto-effacer" data-cible="${esc(cible)}">Réinitialiser la grille</button></div>`
+        : ""
+    }`;
 }
 
 function actionGrille(action, bouton, code) {
@@ -963,7 +968,11 @@ function actionGrille(action, bouton, code) {
   const x = Number(bouton.dataset.n);
   const g = lireGrille(cible, code);
   const grille = { numeros: [...g.numeros], bonus: g.bonus };
-  if (action === "loto-numero") {
+  if (action === "loto-effacer") {
+    grille.numeros = [];
+    grille.bonus = null;
+    annoncer("Grille réinitialisée.");
+  } else if (action === "loto-numero") {
     const i = grille.numeros.indexOf(x);
     if (i >= 0) grille.numeros.splice(i, 1);
     else grille.numeros.push(x);
