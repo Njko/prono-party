@@ -330,3 +330,70 @@ test("reprise : un nouveau venu prend la plus haute place libre et n'évince pas
   assert.equal(laetitia.place, 1);
   assert.equal(partie.joueurs[1].prenom, "Laetitia");
 });
+
+// --- Volume relayé ------------------------------------------------------------------------------
+
+/** Réseau qui compte les messages envoyés par action. */
+function reseauCompte() {
+  const reseau = fauxReseau();
+  const envois = [];
+  const client = () => {
+    const rejoindre = reseau();
+    return (nom) => {
+      const room = rejoindre(nom);
+      const makeAction = room.makeAction.bind(room);
+      room.makeAction = (action) => {
+        const a = makeAction(action);
+        const send = a.send;
+        a.send = (data, options) => (envois.push({ action, data }), send(data, options));
+        return a;
+      };
+      return room;
+    };
+  };
+  return { client, envois };
+}
+
+test("volume : un état inchangé ne repart pas, et la liste des candidats ne part qu'une fois", async () => {
+  const { client, envois } = reseauCompte();
+  const partie = { nom: "Test", phase: "vote", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }, { id: "c3", nom: "C" }], n: 2, joueurs: {}, pronostics: {} };
+  const etatPublic = (place) => ({
+    phase: partie.phase,
+    nom: partie.nom,
+    candidats: partie.candidats,
+    n: partie.n,
+    joueurs: Object.fromEntries(Object.entries(partie.joueurs).map(([k, j]) => [k, { prenom: j.prenom, aVote: Boolean(partie.pronostics[k]) }])),
+    monProno: partie.pronostics[place] ?? null,
+  });
+  const surProno = (place, liste) => ((partie.pronostics[place] = liste), { ok: true, liste });
+  const orga = liaisonOrga({ rejoindre: client(), partie, sauver() {}, etatPublic, surProno });
+  const etats = { lea: [], tom: [] };
+  const lea = { jeton: nouveauJeton(), prenom: "Léa" };
+  const tom = { jeton: nouveauJeton(), prenom: "Tom" };
+  const lL = liaisonJoueur({ rejoindre: client(), profil: lea, sauver() {}, surEtat: (e) => etats.lea.push(e) });
+  const lT = liaisonJoueur({ rejoindre: client(), profil: tom, sauver() {}, surEtat: (e) => etats.tom.push(e) });
+  await attendre();
+  lL.envoyerProno(["c1", "c2"]);
+  await attendre();
+  const avant = envois.filter((e) => e.action === "etat").length;
+  // Léa change son top : Tom n'a rien de nouveau à recevoir, Léa reçoit un état allégé.
+  lL.envoyerProno(["c2", "c1"]);
+  await attendre();
+  const nouveaux = envois.filter((e) => e.action === "etat").slice(avant);
+  assert.equal(nouveaux.length, 1);
+  assert.equal(nouveaux[0].data.jeu, "idem");
+  assert.equal(nouveaux[0].data.candidats, undefined);
+  assert.deepEqual(etats.lea.at(-1).monProno, ["c2", "c1"]);
+  assert.deepEqual(etats.lea.at(-1).candidats.map((c) => c.nom), ["A", "B", "C"], "candidats repris du dernier état complet");
+  assert.ok(etats.tom.at(-1).joueurs[lea.place].aVote);
+  // Un nouveau nom de candidat repart en entier.
+  partie.candidats = [...partie.candidats, { id: "c4", nom: "D" }];
+  orga.diffuser();
+  await attendre();
+  assert.equal(etats.tom.at(-1).candidats.length, 4);
+  // Aucune sauvegarde envoyée à un organisateur qui ne récupère pas la partie.
+  assert.equal(envois.filter((e) => e.action === "sauvegarde").length, 0);
+  orga.fermer();
+  lL.fermer();
+  lT.fermer();
+});

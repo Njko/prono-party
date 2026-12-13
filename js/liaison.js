@@ -50,6 +50,21 @@ export const RAPPEL_PRESENCE_MS = 5000;
 
 const lireHote = (h) => (typeof h === "string" ? h.slice(0, 40) : "");
 
+/**
+ * Champs fixes de la partie (« jeu ») : les plus lourds (la liste des candidats), qui ne changent
+ * presque jamais. L'organisateur ne les renvoie à un téléphone que s'ils ont changé depuis son dernier
+ * envoi dans cette salle, ou à l'arrivée du téléphone ; sinon l'état part avec jeu: "idem" et le
+ * téléphone reprend les champs qu'il a déjà. Cela réduit beaucoup le volume relayé (TURN).
+ */
+export const CHAMPS_JEU = ["nom", "mode", "ordre", "loto", "candidats", "n"];
+
+const sansJeu = (etat) => {
+  const leger = { ...etat, jeu: "idem" };
+  for (const k of CHAMPS_JEU) delete leger[k];
+  return leger;
+};
+const signatureJeu = (etat) => JSON.stringify(CHAMPS_JEU.map((k) => etat[k] ?? null));
+
 const envoyer = (action, donnees, cible) => Promise.resolve(action.send(donnees, cible ? { target: cible } : undefined)).catch(() => {});
 
 // --- Organisateur ------------------------------------------------------------------------------
@@ -78,7 +93,8 @@ export function liaisonOrga({
     partie.hoteDepuis = Date.now();
     sauver();
   }
-  const etatSigne = (n) => ({ ...etatPublic(n), hote: partie.hote });
+  // reprise : la partie est récupérée ; les téléphones envoient alors leur sauvegarde (voir plus bas).
+  const etatSigne = (n) => ({ ...etatPublic(n), hote: partie.hote, ...(partie.reprise ? { reprise: true } : {}) });
 
   // Les pages d'organisateur d'une même partie se signalent entre elles dans la salle « hotes ».
   // Deux pages ne doivent jamais organiser en même temps : la plus ancienne (partie.hoteDepuis, gardé
@@ -178,7 +194,14 @@ export function liaisonOrga({
     const prono = room.makeAction("prono");
     const recu = room.makeAction("recu");
     const sauvegarde = room.makeAction("sauvegarde");
+    const ignore = room.makeAction("ignore");
     room.onError?.(() => {});
+    // Le téléphone suit une autre page d'organisateur et a ignoré notre état : le prochain envoi
+    // repartira complet, au cas où il nous suivrait alors (bascule après le départ de l'autre page).
+    ignore.onMessage(() => {
+      const s = salles.get(n);
+      if (s) s.dernier = s.jeu = null;
+    });
     sauvegarde.onMessage((data) => {
       if (ferme || !surSauvegarde(n, data)) return;
       diffuser();
@@ -193,19 +216,40 @@ export function liaisonOrga({
     room.onPeerJoin((p) => {
       const pair = idPair(p);
       pairs.set(pair, n);
-      envoyer(etat, etatSigne(n), pair);
+      envoyerEtat(n, pair);
       surChange();
     });
     room.onPeerLeave((p) => {
       pairs.delete(idPair(p));
       surChange();
     });
-    salles.set(n, { room, etat });
+    salles.set(n, { room, etat, dernier: null, jeu: null });
+  }
+
+  /**
+   * Envoie l'état de la place n : à un pair qui arrive (complet), ou à toute la salle. Dans ce second
+   * cas, rien ne part si l'état n'a pas changé depuis le dernier envoi dans cette salle (un pronostic
+   * d'un joueur ne change en général rien pour les autres), et la liste des candidats ne part que si
+   * elle a changé.
+   */
+  function envoyerEtat(n, pair) {
+    const s = salles.get(n);
+    if (!s) return;
+    const complet = etatSigne(n);
+    const tout = JSON.stringify(complet);
+    const jeu = signatureJeu(complet);
+    if (pair && tout === s.dernier) return envoyer(s.etat, complet, pair); // les autres l'ont déjà
+    if (!pair && tout === s.dernier) return;
+    // Un pair qui arrive reçoit l'état complet ; l'envoi part alors à toute la salle, pour que ses
+    // éventuels autres pairs restent au même point que ce que retient s.dernier.
+    envoyer(s.etat, pair || jeu !== s.jeu ? complet : sansJeu(complet));
+    s.dernier = tout;
+    s.jeu = jeu;
   }
 
   function diffuser() {
     if (pause) return;
-    for (const [n, { etat }] of salles) envoyer(etat, etatSigne(n));
+    for (const n of salles.keys()) envoyerEtat(n);
   }
 
   Object.keys(partie.joueurs).forEach((k) => ouvrir(Number(k)));
@@ -258,6 +302,7 @@ export function liaisonJoueur({
   let relie = false;
   let minuteur = null;
   let pairHote = null; // pair de la salle qui envoie l'état de l'organisateur suivi
+  let jeuRecu = null; // champs fixes (candidats…) du dernier état complet accepté, pour les états allégés
   const enAttente = () => profil.envoye && JSON.stringify(profil.envoye) !== JSON.stringify(profil.recu);
 
   // secours : le téléphone a déjà une place mais personne ne lui répond dans sa salle ; il garde sa
@@ -306,15 +351,17 @@ export function liaisonJoueur({
     actionProno = room.makeAction("prono");
     const recu = room.makeAction("recu");
     const sauvegarde = room.makeAction("sauvegarde");
+    const ignore = room.makeAction("ignore");
+    let sauvegardeEnvoyee = false; // une fois par arrivée d'organisateur dans la salle
     room.onError?.(() => {});
     room.onPeerJoin((p) => {
       if (salle !== room) return;
+      sauvegardeEnvoyee = false;
       relie = true;
       clearTimeout(minuteur);
       quitterAccueil();
       surStatut("relie");
       const pair = idPair(p);
-      envoyer(sauvegarde, { etat: etatLocal(), recu: profil.recu ?? null, recuA: profil.recuA ?? null }, pair);
       if (enAttente()) envoyer(actionProno, { liste: profil.envoye }, pair);
     });
     recu.onMessage((data, expediteur) => {
@@ -342,20 +389,32 @@ export function liaisonJoueur({
       armerSecours();
     });
     armerSecours();
-    etat.onMessage((data, expediteur) => {
+    etat.onMessage((brut, expediteur) => {
+      if (ferme || !brut || typeof brut !== "object") return;
+      // Organisateur qui récupère la partie : il reconstitue la partie avec les sauvegardes des téléphones.
+      // Sinon rien n'est envoyé : la sauvegarde (copie complète de l'état) pèserait à chaque reconnexion.
+      if (brut.reprise === true && !sauvegardeEnvoyee && salle === room) {
+        sauvegardeEnvoyee = true;
+        envoyer(sauvegarde, { etat: etatLocal(), recu: profil.recu ?? null, recuA: profil.recuA ?? null }, idPair(expediteur));
+      }
+      // État allégé (jeu: "idem") : les candidats sont ceux du dernier état complet de cet organisateur.
+      const allege = brut.jeu === "idem";
+      if (allege && (!jeuRecu || jeuRecu.hote !== lireHote(brut.hote))) return void envoyer(ignore, {}, idPair(expediteur));
+      const data = allege ? { ...brut, ...jeuRecu.champs } : brut;
       const lu = lireEtat(data);
-      if (!lu || ferme) return;
+      if (!lu) return;
       const h = lireHote(data?.hote);
       const pair = idPair(expediteur);
       const sonHote = !profil.hote || h === profil.hote;
       const disparu = !pairHote && maintenant() - (profil.hoteVuA ?? 0) > delaiBascule;
-      if (!sonHote && !disparu) return; // une autre page d'organisateur : ignorée
+      if (!sonHote && !disparu) return void envoyer(ignore, {}, pair); // une autre page d'organisateur : ignorée
       pairHote = pair;
       if (profil.hote !== h || maintenant() - (profil.hoteVuA ?? 0) > 10_000) {
         profil.hote = h;
         profil.hoteVuA = maintenant();
         sauver();
       }
+      if (!allege) jeuRecu = { hote: h, champs: Object.fromEntries(CHAMPS_JEU.map((k) => [k, data[k]])) };
       surEtat(lu);
     });
   }

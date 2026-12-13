@@ -117,9 +117,12 @@ L'organisateur fait autorité : c'est lui qui accepte ou refuse un pronostic sel
 | Organisateur → téléphones | `etat` | phase, nom de la partie, candidats, N, prénoms et « a voté » de chaque joueur ; après la clôture, tous les pronostics et les heures de mise en tête (départage) ; après publication, le résultat réel et le classement |
 | Téléphone → organisateur | `prono` | liste ordonnée de N identifiants de candidats |
 | Organisateur → téléphone | `recu` | accusé de réception du pronostic (ou refus : vote non ouvert, vote clos, pronostic invalide) |
-| Téléphone → organisateur | `sauvegarde` | à chaque liaison : sa copie de l'état et son dernier pronostic accusé, pour récupérer la partie sur un autre appareil |
+| Téléphone → organisateur | `sauvegarde` | seulement quand l'état reçu porte `reprise` (organisateur qui récupère la partie) : sa copie de l'état et son dernier pronostic accusé, pour reconstituer la partie sur un autre appareil |
+| Téléphone → organisateur | `ignore` | l'état reçu vient d'une autre page d'organisateur que celle qu'il suit (ou il est allégé sans base connue) : l'organisateur renverra l'état complet la prochaine fois |
 
 Tant que le vote est ouvert, l'organisateur **ne diffuse pas** le contenu des pronostics, pour qu'aucun joueur ne copie les autres. L'état complet est renvoyé à chaque téléphone qui (re)joint sa salle.
+
+**Volume** (les liaisons entre téléphones en 4G/5G passent par le relais TURN, dont le quota est compté en octets) : l'organisateur ne renvoie pas un `etat` identique au dernier envoyé dans une salle (le changement de top d'un joueur ne change rien pour les autres, sauf son premier vote) ; il n'y joint les champs fixes (`nom`, `mode`, `ordre`, `loto`, `candidats`, `n`) que s'ils ont changé, sinon l'état part avec `jeu: "idem"` et le téléphone reprend ceux du dernier état complet de cet organisateur. Sur une soirée simulée (15 joueurs, 31 candidates, 25 changements de top chacun, 11 reconnexions chacun), le volume passe de 14,5 Mo à 1 Mo.
 
 Toutes les données reçues sont vérifiées et nettoyées (prénom tronqué à 20 caractères, identifiants de candidats existants et distincts, longueur N).
 

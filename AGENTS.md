@@ -19,7 +19,7 @@ npm start   # serveur local : http://localhost:8000
 | --- | --- |
 | `index.html` | Page unique (CSP en balise meta) |
 | `js/app.js` | Écrans et routeur (fragment d'URL `#/…`), état dans `localStorage` (clés `prono:orga:<code>`, `prono:joueur:<code>`, `prono:etat:<code>`) |
-| `js/liaison.js` | Liaison pair-à-pair : salle d'accueil, attribution des places, salle par joueur, messages `bonjour`, `place`, `etat`, `prono`, `recu` |
+| `js/liaison.js` | Liaison pair-à-pair : salle d'accueil, attribution des places, salle par joueur, messages `bonjour`, `place`, `etat` (allégé sans changement des candidats), `prono`, `recu`, `sauvegarde` (en récupération), `ignore` |
 | `js/modeles.js` | Modèles de candidats (Miss France, Eurovision) |
 | `js/partie.js` | Code de partie, nettoyage et validation des données reçues (module pur) |
 | `js/score.js` | Calcul de l'écart, des places exactes et du classement des joueurs, départage des ex aequo ; classement sans ordre (module pur) |
