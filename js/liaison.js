@@ -45,6 +45,9 @@ export const DELAI_SECOURS_MS = 8000;
  */
 export const DELAI_BASCULE_MS = 90_000;
 
+/** Intervalle du rappel de présence entre pages d'organisateur. */
+export const RAPPEL_PRESENCE_MS = 5000;
+
 const lireHote = (h) => (typeof h === "string" ? h.slice(0, 40) : "");
 
 const envoyer = (action, donnees, cible) => Promise.resolve(action.send(donnees, cible ? { target: cible } : undefined)).catch(() => {});
@@ -89,6 +92,10 @@ export function liaisonOrga({
   hotes.onError?.(() => {});
   const maPresence = () => ({ hote: partie.hote, depuis: partie.hoteDepuis ?? 0, pause });
   hotes.onPeerJoin((p) => envoyer(presence, maPresence(), idPair(p)));
+  // Rappel régulier : un message de présence perdu (liaison lente, arrivée simultanée) ne doit pas
+  // laisser deux pages organiser en même temps.
+  const rappel = setInterval(() => !ferme && envoyer(presence, maPresence()), RAPPEL_PRESENCE_MS);
+  rappel.unref?.();
   presence.onMessage((data, expediteur) => {
     const h = lireHote(data?.hote);
     if (ferme || !h || h === partie.hote) return;
@@ -216,6 +223,7 @@ export function liaisonOrga({
     enPause: () => pause,
     fermer() {
       ferme = true;
+      clearInterval(rappel);
       hotes.leave();
       if (!pause) accueil.leave();
       salles.forEach(({ room }) => room.leave());
