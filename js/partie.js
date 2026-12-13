@@ -175,3 +175,25 @@ export function reporterBrouillon(noms, candidats, n) {
   const ids = noms.map((nom) => parNom.get(String(nom).toLocaleLowerCase("fr"))).filter(Boolean);
   return [...new Set(ids)].slice(0, n);
 }
+
+/**
+ * Aperçu de la partie envoyé par l'organisateur à un téléphone qui n'a pas encore donné son prénom :
+ * nom, type de jeu et ses règles en bref, nombre de joueurs déjà inscrits, phase. Null s'il n'est pas
+ * recevable.
+ */
+export function lireApercu(brut) {
+  if (!brut || typeof brut !== "object" || !PHASES.includes(brut.phase)) return null;
+  const mode = modeDe(brut);
+  const joueurs = Math.round(Number(brut.joueurs));
+  const apercu = {
+    phase: brut.phase,
+    mode,
+    nom: nettoyerTexte(brut.nom),
+    joueurs: Number.isFinite(joueurs) ? Math.max(0, Math.min(BORNES.joueursMax, joueurs)) : 0,
+  };
+  if (mode === "loto") return { ...apercu, ordre: false, loto: lireReglesLoto(brut.loto) };
+  const candidats = Math.round(Number(brut.candidats));
+  if (!Number.isFinite(candidats) || candidats < BORNES.candidatsMin) return null;
+  const nb = Math.min(BORNES.candidatsMax, candidats);
+  return { ...apercu, ordre: avecOrdre(brut), candidats: nb, n: bornerN(brut.n, nb), loto: null };
+}

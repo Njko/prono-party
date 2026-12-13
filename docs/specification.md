@@ -113,7 +113,7 @@ L'organisateur fait autorité : c'est lui qui accepte ou refuse un pronostic sel
 | Sens | Message | Contenu |
 | --- | --- | --- |
 | Téléphone → organisateur | `bonjour` | jeton, prénom et, s'il en a une, sa place (accueil) |
-| Organisateur → téléphone | `place` | numéro de place attribué (accueil) |
+| Organisateur → téléphone | `place` | numéro de place attribué (accueil) ; ou `{ apercu }` à chaque pair qui arrive dans l'accueil (et à tout l'accueil quand il change) : nom, type de jeu et ses règles (top N parmi X, avec ou sans ordre, ou loto K/M), phase et nombre de joueurs inscrits, affichés avant le prénom. Sans numéro de place, il est ignoré par les téléphones d'avant cet ajout |
 | Organisateur → téléphones | `etat` | phase, nom de la partie, candidats, N, prénoms et « a voté » de chaque joueur ; après la clôture, tous les pronostics et les heures de mise en tête (départage) ; après publication, le résultat réel et le classement |
 | Téléphone → organisateur | `prono` | liste ordonnée de N identifiants de candidats |
 | Organisateur → téléphone | `recu` | accusé de réception du pronostic (ou refus : vote non ouvert, vote clos, pronostic invalide) |

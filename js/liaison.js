@@ -12,11 +12,15 @@
 //      organisateur dans sa salle depuis quelques secondes, il repasse aussi par l'accueil en donnant
 //      sa place : un organisateur qui récupère la partie sur un autre appareil (partie.reprise) le
 //      retrouve ainsi et reconstitue la partie à partir de ces sauvegardes.
+//   5. Aperçu : à l'arrivée d'un pair dans l'accueil, l'organisateur lui envoie un aperçu de la partie
+//      (nom, type de jeu, nombre de joueurs) par l'action « place », sous la forme { apercu } : un
+//      téléphone qui n'a pas encore donné son prénom l'affiche (apercuPartie) ; les téléphones d'avant
+//      cet ajout l'ignorent (pas de numéro de place), le protocole reste donc compatible.
 //
 // `rejoindre(salle)` ouvre une salle (Trystero en vrai, un faux réseau dans les tests) et renvoie un
 // objet { makeAction(nom) → { send(données, { target }), onMessage(fn) }, onPeerJoin, onPeerLeave, leave }.
 
-import { nettoyerPrenom, jetonValide, lireEtat, memePrenom, nouveauJeton, BORNES } from "./partie.js";
+import { nettoyerPrenom, jetonValide, lireApercu, lireEtat, memePrenom, nouveauJeton, BORNES } from "./partie.js";
 import { RELAIS } from "./relais.js";
 import { serveursTurn } from "./turn.js";
 
@@ -82,6 +86,7 @@ export function liaisonOrga({
   surProno = () => ({ ok: false }),
   surSauvegarde = () => false,
   surChange = () => {},
+  apercu = () => null,
 }) {
   const salles = new Map(); // place → { room, etat }
   const pairs = new Map(); // identifiant du pair → place
@@ -140,6 +145,18 @@ export function liaisonOrga({
   const bonjour = accueil.makeAction("bonjour");
   const place = accueil.makeAction("place");
   accueil.onError?.(() => {});
+  // Aperçu pour le téléphone qui arrive (rien tant que le jeu est inconnu, en début de récupération).
+  // Sans pair désigné : à tout l'accueil, seulement si l'aperçu a changé (joueurs, phase, nom…).
+  let dernierApercu = null;
+  const envoyerApercu = (pair) => {
+    const a = apercu();
+    if (!a || ferme || pause) return;
+    const texte = JSON.stringify(a);
+    if (!pair && texte === dernierApercu) return;
+    if (!pair) dernierApercu = texte;
+    envoyer(place, { apercu: a }, pair);
+  };
+  accueil.onPeerJoin((p) => envoyerApercu(idPair(p)));
 
   bonjour.onMessage((data, expediteur) => {
     const pair = idPair(expediteur);
@@ -250,6 +267,7 @@ export function liaisonOrga({
   function diffuser() {
     if (pause) return;
     for (const n of salles.keys()) envoyerEtat(n);
+    envoyerApercu(); // à jour pour ceux qui hésitent encore à l'accueil
   }
 
   Object.keys(partie.joueurs).forEach((k) => ouvrir(Number(k)));
@@ -271,6 +289,31 @@ export function liaisonOrga({
       hotes.leave();
       if (!pause) accueil.leave();
       salles.forEach(({ room }) => room.leave());
+    },
+  };
+}
+
+// --- Aperçu avant de rejoindre ----------------------------------------------------------------
+
+/**
+ * Téléphone qui n'a pas encore donné son prénom : il attend dans l'accueil l'aperçu de la partie, sans
+ * rien envoyer (un organisateur d'avant cet ajout n'envoie rien : l'écran s'en passe).
+ * surApercu(aperçu vérifié) à chaque aperçu reçu.
+ */
+export function apercuPartie({ rejoindre, surApercu }) {
+  const room = rejoindre("accueil");
+  const place = room.makeAction("place");
+  room.makeAction("bonjour"); // les autres téléphones de l'accueil disent bonjour à tous les pairs
+  room.onError?.(() => {});
+  let ferme = false;
+  place.onMessage((data) => {
+    const a = !ferme && lireApercu(data?.apercu);
+    if (a) surApercu(a);
+  });
+  return {
+    fermer() {
+      ferme = true;
+      room.leave();
     },
   };
 }

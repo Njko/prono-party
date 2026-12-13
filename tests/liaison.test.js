@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { liaisonOrga, liaisonJoueur } from "../js/liaison.js";
+import { liaisonOrga, liaisonJoueur, apercuPartie } from "../js/liaison.js";
 import { nouveauJeton } from "../js/partie.js";
 import { fauxReseau } from "./faux-reseau.js";
 
@@ -396,4 +396,36 @@ test("volume : un état inchangé ne repart pas, et la liste des candidats ne pa
   orga.fermer();
   lL.fermer();
   lT.fermer();
+});
+
+test("aperçu : le téléphone voit la partie avant de donner son prénom, sans gêner les autres", async () => {
+  const reseau = fauxReseau();
+  const partie = { nom: "Loto du soir", phase: "vote", mode: "loto", loto: { nombres: 5, max: 49 }, joueurs: {} };
+  const apercu = () => ({ phase: partie.phase, mode: "loto", nom: partie.nom, loto: partie.loto, joueurs: Object.keys(partie.joueurs).length });
+  liaisonOrga({ rejoindre: reseau(), partie, sauver() {}, etatPublic: () => ({ phase: partie.phase, mode: "loto", loto: partie.loto, nom: partie.nom, joueurs: {} }), apercu });
+  const vus = [];
+  const curieux = apercuPartie({ rejoindre: reseau(), surApercu: (a) => vus.push(a) });
+  await attendre();
+  assert.deepEqual(vus.at(-1), { phase: "vote", mode: "loto", nom: "Loto du soir", joueurs: 0, ordre: false, loto: { nombres: 5, max: 49, bonus: 12 } });
+
+  // Un joueur rejoint : il obtient sa place malgré l'aperçu reçu, et le curieux voit le compte à jour.
+  const profil = { jeton: nouveauJeton(), prenom: "Léa" };
+  const statuts = [];
+  liaisonJoueur({ rejoindre: reseau(), profil, sauver() {}, surEtat() {}, surStatut: (s) => statuts.push(s) });
+  await attendre();
+  await attendre();
+  assert.equal(profil.place, 1);
+  assert.ok(statuts.includes("relie"));
+  assert.equal(vus.at(-1).joueurs, 1);
+  curieux.fermer();
+});
+
+test("aperçu : un organisateur sans aperçu (ancienne version) n'envoie rien, le joueur rejoint quand même", async () => {
+  const reseau = fauxReseau();
+  const partie = { nom: "T", phase: "preparation", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }], n: 2, joueurs: {} };
+  liaisonOrga({ rejoindre: reseau(), partie, sauver() {}, etatPublic: () => ({ phase: partie.phase, candidats: partie.candidats, n: 2, joueurs: {} }) });
+  const vus = [];
+  apercuPartie({ rejoindre: reseau(), surApercu: (a) => vus.push(a) });
+  await attendre();
+  assert.equal(vus.length, 0);
 });

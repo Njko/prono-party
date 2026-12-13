@@ -632,3 +632,8 @@ label.option input, label.case input { flex: none; width: 1.25rem; height: 1.25r
   to { transform: none; opacity: 1; }
 }
 .tableau-classement th { hyphens: manual; }
+
+/* Aperçu de la partie avant de rejoindre */
+.apercu > .surtitre { margin-bottom: 0.2rem; }
+.carte.apercu > h2 { margin: 0 0 0.4rem; }
+.apercu p:last-child { margin-bottom: 0; }

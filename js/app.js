@@ -4,12 +4,14 @@ import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerP
 import { classement, classementSansOrdre, detail, heureEnTete } from "./score.js";
 import { LOTO_DEFAUT, BORNES_LOTO, lireReglesLoto, validerGrille, lireTirage, tirerBoule, tirageFini, resultatTirage, bonsNumeros, classementLoto } from "./loto.js";
 import { MODELES } from "./modeles.js";
-import { liaisonOrga, liaisonJoueur, rejoindreTrystero } from "./liaison.js";
+import { liaisonOrga, liaisonJoueur, apercuPartie, rejoindreTrystero } from "./liaison.js";
 
 const app = document.getElementById("app");
 
 // Au-delà, on suggère que le réseau bloque peut-être la liaison.
 const LIAISON_LENTE_MS = 20000;
+// Sans aperçu de la partie après ce délai, l'écran pour rejoindre dit qu'il s'en passera.
+const APERCU_LENT_MS = 10000;
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -250,8 +252,22 @@ function demarrerOrga(code, partie) {
       surProno: (place, liste) => enregistrerProno(partie, place, liste),
       surSauvegarde: (place, data) => restaurer(partie, place, data),
       surChange: () => !edition && location.hash === `#/orga/${code}` && rendre(),
+      apercu: () => apercuPublic(partie),
     })
   );
+}
+
+/** Aperçu envoyé aux téléphones qui n'ont pas encore rejoint (js/liaison.js) ; rien si le jeu est inconnu. */
+function apercuPublic(partie) {
+  if (!jeuConnu(partie)) return null;
+  const loto = modeDe(partie) === "loto";
+  return {
+    phase: partie.phase,
+    mode: modeDe(partie),
+    nom: partie.nom,
+    joueurs: Object.keys(partie.joueurs).length,
+    ...(loto ? { loto: partie.loto ?? null } : { ordre: avecOrdre(partie), candidats: partie.candidats.length, n: partie.n }),
+  };
 }
 
 function changerPartie(partie) {
@@ -1233,6 +1249,7 @@ function vueJoueur(code) {
     return `
       <p class="surtitre">Partie ${esc(code)}</p>
       <h1>Rejoindre la partie</h1>
+      ${carteApercu(code)}
       <p class="doux">Votre prénom s'affichera dans la liste des joueurs et au classement.</p>
       <form id="form-prenom" novalidate>
         <label for="prenom">Votre prénom</label>
@@ -1275,6 +1292,53 @@ function vueJoueur(code) {
       <p>Bonjour <strong>${esc(profil.prenom)}</strong> !</p>
     </header>
     ${etat ? corpsJoueur(code, profil, etat) : `<p class="doux">La liste des candidats s'affichera dès que votre téléphone sera relié à l'organisateur.</p>`}`;
+}
+
+const apercus = new Map(); // code → dernier aperçu reçu de l'organisateur
+
+/**
+ * Avant le prénom : ce que l'on rejoint (nom, type de jeu et règles en bref, joueurs déjà là), d'après
+ * l'aperçu envoyé par l'organisateur. Un organisateur d'avant cet ajout n'en envoie pas : l'écran le dit
+ * après quelques secondes, et l'on peut rejoindre quand même.
+ */
+function carteApercu(code) {
+  // Cette page relie en ce moment des téléphones comme organisateur : l'aperçu ne doit pas couper sa liaison.
+  if (liaison?.role === "orga") return "";
+  const l = assurerLiaison("apercu", code, (rejoindre) => {
+    setTimeout(() => liaison?.role === "apercu" && liaison.code === code && location.hash === `#/rejoindre/${code}` && rendre(), APERCU_LENT_MS + 100);
+    return apercuPartie({
+      rejoindre,
+      surApercu: (a) => {
+        const change = JSON.stringify(apercus.get(code)) !== JSON.stringify(a);
+        apercus.set(code, a);
+        if (change && location.hash === `#/rejoindre/${code}`) rendre();
+      },
+    });
+  });
+  const a = apercus.get(code);
+  if (!a) {
+    const lent = l.erreur || Date.now() - l.debut > APERCU_LENT_MS;
+    return lent
+      ? `<p class="doux">Les détails de cette partie ne sont pas disponibles pour l'instant. Vérifiez le code avec l'organisateur ; vous pouvez rejoindre quand même.</p>`
+      : `<p class="doux statut-attente" data-annonce="apercu"><strong>Recherche de la partie…</strong></p>`;
+  }
+  const nom = a.nom || `Partie ${code}`;
+  const [type, regle] =
+    a.mode === "loto"
+      ? ["Loto", `Cochez ${descriptionLoto(a.loto)} Le plus de bons numéros au tirage gagne ; le bonus départage.`]
+      : a.ordre
+        ? [`Pronostic du top ${a.n}`, `Classez ${a.n} candidats parmi ${a.candidats} dans l'ordre. Le plus petit écart avec le vrai classement gagne.`]
+        : [`Pronostic de ${a.n} candidats`, `Choisissez ${a.n} candidats parmi ${a.candidats}, sans les classer. Un point par candidat qui finit dans le vrai top ${a.n}.`];
+  const joueurs = a.joueurs ? `<strong>${pluriel(a.joueurs, "joueur", "joueurs")}</strong> ${a.joueurs > 1 ? "ont" : "a"} déjà rejoint.` : "Personne n'a encore rejoint : vous serez la première personne inscrite.";
+  const phase = { vote: " Le vote est ouvert.", clos: " Le vote est clos.", resultats: " Les résultats sont publiés." }[a.phase] ?? "";
+  return `
+    <section class="carte apercu" aria-labelledby="titre-apercu" data-annonce="apercu" data-annonce-texte="${esc(`Vous allez rejoindre ${nom}, ${type}. ${a.joueurs ? `${pluriel(a.joueurs, "joueur", "joueurs")} déjà inscrit${a.joueurs > 1 ? "s" : ""}` : "aucun joueur pour l'instant"}.${phase}`)}">
+      <p class="surtitre">Vous allez rejoindre</p>
+      <h2 id="titre-apercu">${esc(nom)}</h2>
+      <div class="statuts">${badgePhase(a.phase)}<span class="badge">${esc(type)}</span></div>
+      <p>${esc(regle)} <a href="#/regles">Toutes les règles</a></p>
+      <p>${joueurs}</p>
+    </section>`;
 }
 
 function corpsJoueur(code, profil, etat) {

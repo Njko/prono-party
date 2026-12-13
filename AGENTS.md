@@ -19,7 +19,7 @@ npm start   # serveur local : http://localhost:8000
 | --- | --- |
 | `index.html` | Page unique (CSP en balise meta) |
 | `js/app.js` | Écrans et routeur (fragment d'URL `#/…`), état dans `localStorage` (clés `prono:orga:<code>`, `prono:joueur:<code>`, `prono:etat:<code>`) |
-| `js/liaison.js` | Liaison pair-à-pair : salle d'accueil, attribution des places, salle par joueur, messages `bonjour`, `place`, `etat` (allégé sans changement des candidats), `prono`, `recu`, `sauvegarde` (en récupération), `ignore` |
+| `js/liaison.js` | Liaison pair-à-pair : salle d'accueil, attribution des places, salle par joueur, messages `bonjour`, `place` (ou aperçu de la partie avant le prénom), `etat` (allégé sans changement des candidats), `prono`, `recu`, `sauvegarde` (en récupération), `ignore` |
 | `js/modeles.js` | Modèles de candidats (Miss France, Eurovision) |
 | `js/partie.js` | Code de partie, nettoyage et validation des données reçues (module pur) |
 | `js/score.js` | Calcul de l'écart, des places exactes et du classement des joueurs, départage des ex aequo ; classement sans ordre (module pur) |
@@ -32,7 +32,7 @@ npm start   # serveur local : http://localhost:8000
 
 ### Routes
 
-`#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur (selon la phase : préparation, vote, clos, résultats), `#/orga/<code>/saisie/<place>` pronostic saisi par l'organisateur pour un joueur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur (prénom, puis attente et candidats) ; `#/regles` règles ; `#/recuperer` récupérer une partie perdue avec son code.
+`#/` accueil ; `#/orga` nouvelle partie, `#/orga/<code>` tableau de bord de l'organisateur (selon la phase : préparation, vote, clos, résultats), `#/orga/<code>/saisie/<place>` pronostic saisi par l'organisateur pour un joueur ; `#/rejoindre` saisie du code, `#/rejoindre/<code>` côté joueur (aperçu de la partie et prénom, puis attente et candidats) ; `#/regles` règles ; `#/recuperer` récupérer une partie perdue avec son code.
 
 ## Liaison réseau (comment ça marche)
 

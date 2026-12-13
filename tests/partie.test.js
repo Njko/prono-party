@@ -116,3 +116,14 @@ test("brouillon d'un joueur reporté sur une liste de candidats modifiée", asyn
   assert.deepEqual(reporterBrouillon(["France", "Suède", "Nouvelle"], candidats, 2), ["c3", "c2"]);
   assert.deepEqual(reporterBrouillon(null, candidats, 2), []);
 });
+
+test("lecture de l'aperçu d'une partie", async () => {
+  const { lireApercu } = await import("../js/partie.js");
+  assert.deepEqual(lireApercu({ phase: "preparation", nom: "Miss <b>", ordre: true, candidats: 31, n: 5, joueurs: 3 }), {
+    phase: "preparation", mode: "classement", nom: "Miss b", joueurs: 3, ordre: true, candidats: 31, n: 5, loto: null,
+  });
+  assert.equal(lireApercu({ phase: "vote", candidats: 1, n: 1 }), null);
+  assert.equal(lireApercu({ phase: "nimporte" }), null);
+  assert.equal(lireApercu({ phase: "vote", candidats: 4, n: 9, ordre: false, joueurs: -2 }).n, 4);
+  assert.equal(lireApercu({ phase: "vote", mode: "loto", joueurs: 999 }).joueurs, 40);
+});
