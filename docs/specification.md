@@ -84,7 +84,7 @@ Le calcul vit dans un module pur (`js/score.js`), couvert par des tests `node --
 - Règles : K numéros à cocher (5 par défaut, de 1 à 10) parmi 1 à M (49 par défaut, de 10 à 90, au moins 2K), plus **un numéro bonus parmi 12**.
 - Préparation et vote : chaque joueur coche sa grille (préparable avant l'ouverture, envoyée toute seule dès qu'elle est complète, comme un top). L'organisateur peut saisir la grille d'un joueur sans téléphone.
 - Vote clos : l'organisateur **tire au sort** les boules une à une (`crypto.getRandomValues`, sans biais), puis le numéro bonus. Chaque boule apparaît aussitôt sur les téléphones, avec les bons numéros de chaque grille mis en avant. Après le numéro bonus, les résultats sont publiés tout seuls (pas de correction : le tirage fait foi).
-- Classement : **le plus de bons numéros**, puis le numéro bonus trouvé, sinon ex aequo.
+- Classement : **le plus de bons numéros**, puis le numéro bonus trouvé, puis (choix de Nicolas le 13 décembre, pour les parties à peu de joueurs) **les numéros les plus proches** : somme, sur les numéros joués, de l'écart à la boule tirée la plus proche (0 pour un bon numéro), le plus petit total passe devant ; puis le bonus le plus proche du bonus tiré ; sinon ex aequo. Le tableau affiche cet écart et chaque égalité départagée est expliquée.
 - Données : `mode: "loto"`, `loto: { nombres, max, bonus }`, `tirage: { numeros, bonus }` dans la partie et l'état ; une grille est une liste de K + 1 entiers (numéros croissants, puis bonus). Module pur `js/loto.js` (tests `tests/loto.test.js`). La récupération d'une partie reprend aussi le mode, les règles et les boules déjà tirées.
 
 ## Liaison pair-à-pair
