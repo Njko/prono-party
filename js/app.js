@@ -283,6 +283,11 @@ function vueOrga(code, sousRoute, place) {
       <div class="statuts">${badgePhase(partie.phase)}${pastilleOrga(l)}</div>
       <p class="doux" data-annonce="phase">${PHASE_ORGA[partie.phase]}</p>
       ${
+        l.objet?.autreHote?.()
+          ? `<div class="statut-envoi statut-ko" role="alert"><strong>Une autre page d'organisateur est ouverte pour cette partie</strong><span>Sur un autre onglet ou un autre appareil. Fermez-en une : les téléphones restent sur la première qu'ils ont connue et ignorent l'autre, mais deux pages finissent par se contredire.</span></div>`
+          : ""
+      }
+      ${
         sauvegardeKo
           ? `<div class="statut-envoi statut-ko" role="alert"><strong>Vos votes ne sont pas sauvegardés sur cet appareil</strong><span>Ne fermez pas et ne rechargez pas cette page : tout serait perdu. Le navigateur refuse l'enregistrement (navigation privée ou stockage plein).</span></div>`
           : ""

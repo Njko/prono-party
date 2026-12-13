@@ -16,7 +16,7 @@
 // `rejoindre(salle)` ouvre une salle (Trystero en vrai, un faux réseau dans les tests) et renvoie un
 // objet { makeAction(nom) → { send(données, { target }), onMessage(fn) }, onPeerJoin, onPeerLeave, leave }.
 
-import { nettoyerPrenom, jetonValide, lireEtat, memePrenom, BORNES } from "./partie.js";
+import { nettoyerPrenom, jetonValide, lireEtat, memePrenom, nouveauJeton, BORNES } from "./partie.js";
 import { RELAIS } from "./relais.js";
 import { serveursTurn } from "./turn.js";
 
@@ -37,6 +37,15 @@ const idPair = (pair) => (typeof pair === "string" ? pair : pair?.peerId);
 
 /** Sans organisateur dans sa salle depuis ce délai, le téléphone se signale aussi à l'accueil. */
 export const DELAI_SECOURS_MS = 8000;
+
+/**
+ * Un téléphone qui suit un organisateur ignore l'état envoyé par une autre page d'organisateur
+ * (identifiant d'hôte différent) tant que le sien est dans la salle, et encore ce délai après l'avoir
+ * vu pour la dernière fois : une page « Récupérer » n'est suivie que si l'ancien organisateur a disparu.
+ */
+export const DELAI_BASCULE_MS = 90_000;
+
+const lireHote = (h) => (typeof h === "string" ? h.slice(0, 40) : "");
 
 const envoyer = (action, donnees, cible) => Promise.resolve(action.send(donnees, cible ? { target: cible } : undefined)).catch(() => {});
 
@@ -59,6 +68,30 @@ export function liaisonOrga({
   const salles = new Map(); // place → { room, etat }
   const pairs = new Map(); // identifiant du pair → place
   let ferme = false;
+  // Identifiant de cette page d'organisateur, joint à chaque état envoyé : les téléphones s'y tiennent.
+  // Une partie récupérée (nouvelle partie enregistrée, sans identifiant) en reçoit un nouveau.
+  if (!partie.hote) {
+    partie.hote = nouveauJeton();
+    sauver();
+  }
+  const etatSigne = (n) => ({ ...etatPublic(n), hote: partie.hote });
+
+  // Les pages d'organisateur d'une même partie se signalent entre elles dans la salle « hotes » :
+  // une seconde page ouverte (autre onglet, autre appareil, « Récupérer ») est signalée à l'écran.
+  const autres = new Set();
+  const hotes = rejoindre("hotes");
+  const presence = hotes.makeAction("hote");
+  hotes.onError?.(() => {});
+  hotes.onPeerJoin((p) => envoyer(presence, { hote: partie.hote }, idPair(p)));
+  presence.onMessage((data, expediteur) => {
+    const h = lireHote(data?.hote);
+    if (ferme || !h || h === partie.hote) return;
+    autres.add(idPair(expediteur));
+    surChange();
+  });
+  hotes.onPeerLeave((p) => {
+    if (autres.delete(idPair(p))) surChange();
+  });
 
   const accueil = rejoindre("accueil");
   const bonjour = accueil.makeAction("bonjour");
@@ -126,7 +159,7 @@ export function liaisonOrga({
     room.onPeerJoin((p) => {
       const pair = idPair(p);
       pairs.set(pair, n);
-      envoyer(etat, etatPublic(n), pair);
+      envoyer(etat, etatSigne(n), pair);
       surChange();
     });
     room.onPeerLeave((p) => {
@@ -137,7 +170,7 @@ export function liaisonOrga({
   }
 
   function diffuser() {
-    for (const [n, { etat }] of salles) envoyer(etat, etatPublic(n));
+    for (const [n, { etat }] of salles) envoyer(etat, etatSigne(n));
   }
 
   Object.keys(partie.joueurs).forEach((k) => ouvrir(Number(k)));
@@ -147,8 +180,11 @@ export function liaisonOrga({
     ouvrir,
     /** Places dont le téléphone est relié en ce moment. */
     relies: () => new Set(pairs.values()),
+    /** Vrai si une autre page d'organisateur de cette partie est ouverte en ce moment. */
+    autreHote: () => autres.size > 0,
     fermer() {
       ferme = true;
+      hotes.leave();
       accueil.leave();
       salles.forEach(({ room }) => room.leave());
     },
@@ -172,6 +208,8 @@ export function liaisonJoueur({
   surRecu = () => {},
   etatLocal = () => null,
   delaiSecours = DELAI_SECOURS_MS,
+  delaiBascule = DELAI_BASCULE_MS,
+  maintenant = () => Date.now(),
 }) {
   let accueil = null;
   let salle = null;
@@ -179,6 +217,7 @@ export function liaisonJoueur({
   let ferme = false;
   let relie = false;
   let minuteur = null;
+  let pairHote = null; // pair de la salle qui envoie l'état de l'organisateur suivi
   const enAttente = () => profil.envoye && JSON.stringify(profil.envoye) !== JSON.stringify(profil.recu);
 
   // secours : le téléphone a déjà une place mais personne ne lui répond dans sa salle ; il garde sa
@@ -238,8 +277,8 @@ export function liaisonJoueur({
       envoyer(sauvegarde, { etat: etatLocal(), recu: profil.recu ?? null, recuA: profil.recuA ?? null }, pair);
       if (enAttente()) envoyer(actionProno, { liste: profil.envoye }, pair);
     });
-    recu.onMessage((data) => {
-      if (ferme) return;
+    recu.onMessage((data, expediteur) => {
+      if (ferme || (pairHote && idPair(expediteur) !== pairHote)) return;
       if (data?.ok && Array.isArray(data.liste)) {
         profil.recu = data.liste.map(String);
         profil.recuA = Date.now();
@@ -250,16 +289,33 @@ export function liaisonJoueur({
       sauver();
       surRecu();
     });
-    room.onPeerLeave(() => {
+    room.onPeerLeave((p) => {
       if (salle !== room) return;
+      if (idPair(p) === pairHote) {
+        pairHote = null;
+        profil.hoteVuA = maintenant();
+        sauver();
+      }
       relie = false;
       surStatut("attente");
       armerSecours();
     });
     armerSecours();
-    etat.onMessage((data) => {
+    etat.onMessage((data, expediteur) => {
       const lu = lireEtat(data);
-      if (lu && !ferme) surEtat(lu);
+      if (!lu || ferme) return;
+      const h = lireHote(data?.hote);
+      const pair = idPair(expediteur);
+      const sonHote = !profil.hote || h === profil.hote;
+      const disparu = !pairHote && maintenant() - (profil.hoteVuA ?? 0) > delaiBascule;
+      if (!sonHote && !disparu) return; // une autre page d'organisateur : ignorée
+      pairHote = pair;
+      if (profil.hote !== h || maintenant() - (profil.hoteVuA ?? 0) > 10_000) {
+        profil.hote = h;
+        profil.hoteVuA = maintenant();
+        sauver();
+      }
+      surEtat(lu);
     });
   }
 

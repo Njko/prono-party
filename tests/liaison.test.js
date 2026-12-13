@@ -220,3 +220,59 @@ test("un joueur ajouté sans téléphone qui rejoint ensuite avec le sien récup
   assert.equal(partie.joueurs[1].jeton, steph.profil.jeton);
   assert.deepEqual(orga.relies(), new Set([1]));
 });
+
+test("deux pages d'organisateur : chacune voit l'autre, le téléphone reste sur la première", async () => {
+  const reseau = fauxReseau();
+  const base = () => ({ nom: "A", phase: "preparation", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }], n: 2, joueurs: {} });
+  const partieA = base();
+  const etatDe = (partie) => () => ({ phase: partie.phase, nom: partie.nom, candidats: partie.candidats, n: partie.n, joueurs: {} });
+  const orgaA = liaisonOrga({ rejoindre: reseau(), partie: partieA, sauver() {}, etatPublic: etatDe(partieA) });
+  const profil = { jeton: nouveauJeton(), prenom: "Léa" };
+  const etats = [];
+  const joueurL = liaisonJoueur({ rejoindre: reseau(), profil, sauver() {}, surEtat: (e) => etats.push(e.nom) });
+  await attendre();
+  assert.equal(profil.hote, partieA.hote);
+  // Une seconde page (récupération) avec un autre nom de partie.
+  const partieB = { ...base(), nom: "B", joueurs: JSON.parse(JSON.stringify(partieA.joueurs)) };
+  const orgaB = liaisonOrga({ rejoindre: reseau(), partie: partieB, sauver() {}, etatPublic: etatDe(partieB) });
+  await attendre();
+  assert.notEqual(partieB.hote, partieA.hote);
+  assert.ok(orgaA.autreHote() && orgaB.autreHote());
+  orgaB.diffuser();
+  orgaA.diffuser();
+  orgaB.diffuser();
+  await attendre();
+  assert.ok(!etats.includes("B"), "l'état de la seconde page est ignoré");
+  assert.equal(etats.at(-1), "A");
+  orgaB.fermer();
+  await attendre();
+  assert.ok(!orgaA.autreHote());
+  joueurL.fermer();
+});
+
+test("organisateur disparu : le téléphone suit la nouvelle page après le délai de bascule", async () => {
+  const reseau = fauxReseau();
+  let horloge = 1_000_000;
+  const maintenant = () => horloge;
+  const base = (nom) => ({ nom, phase: "preparation", candidats: [{ id: "c1", nom: "A" }, { id: "c2", nom: "B" }], n: 2, joueurs: {} });
+  const etatDe = (partie) => () => ({ phase: partie.phase, nom: partie.nom, candidats: partie.candidats, n: partie.n, joueurs: {} });
+  const partieA = base("A");
+  const orgaA = liaisonOrga({ rejoindre: reseau(), partie: partieA, sauver() {}, etatPublic: etatDe(partieA) });
+  const profil = { jeton: nouveauJeton(), prenom: "Léa" };
+  const etats = [];
+  const joueurL = liaisonJoueur({ rejoindre: reseau(), profil, sauver() {}, surEtat: (e) => etats.push(e.nom), maintenant, delaiSecours: 1e9 });
+  await attendre();
+  const partieB = { ...base("B"), joueurs: JSON.parse(JSON.stringify(partieA.joueurs)) };
+  orgaA.fermer();
+  await attendre();
+  const orgaB = liaisonOrga({ rejoindre: reseau(), partie: partieB, sauver() {}, etatPublic: etatDe(partieB) });
+  await attendre();
+  assert.equal(etats.at(-1), "A", "trop tôt : l'ancien organisateur vient de partir");
+  horloge += 91_000;
+  orgaB.diffuser();
+  await attendre();
+  assert.equal(etats.at(-1), "B");
+  assert.equal(profil.hote, partieB.hote);
+  orgaB.fermer();
+  joueurL.fermer();
+});
