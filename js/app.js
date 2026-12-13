@@ -2,7 +2,7 @@
 
 import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, memePrenom, nouveauJeton, lireEtat, validerProno, reporterBrouillon, modeDe, avecOrdre, BORNES, PHASES } from "./partie.js";
 import { classement, classementSansOrdre, detail, heureEnTete } from "./score.js";
-import { LOTO_DEFAUT, BORNES_LOTO, lireReglesLoto, validerGrille, lireTirage, tirerBoule, tirageFini, resultatTirage, bonsNumeros, classementLoto } from "./loto.js";
+import { LOTO_DEFAUT, BORNES_LOTO, lireReglesLoto, validerGrille, lireTirage, tirerBoule, grilleFlash, tirageFini, resultatTirage, bonsNumeros, classementLoto } from "./loto.js";
 import { MODELES } from "./modeles.js";
 import { liaisonOrga, liaisonJoueur, apercuPartie, rejoindreTrystero } from "./liaison.js";
 
@@ -966,6 +966,7 @@ function vueGrille(cible, loto, grille) {
   }).join("");
   const choisis = [...grille.numeros].sort((a, b) => a - b);
   return `
+    <div class="actions"><button type="button" class="btn" data-action="loto-flash" data-cible="${esc(cible)}">⚡ Grille Flash : au hasard</button></div>
     <div class="grille-resume" aria-hidden="true">${choisis.map((x) => boule(x)).join("")}${Array.from({ length: r.nombres - choisis.length }, () => boule("?", "boule-vide")).join("")}${boule(grille.bonus ?? "?", grille.bonus ? "boule-bonus" : "boule-bonus boule-vide")}</div>
     <h3 id="titre-numeros-${esc(cible)}">${pluriel(r.nombres, "numéro", "numéros")} à cocher <span class="doux">(${grille.numeros.length}/${r.nombres})</span></h3>
     <div class="grille-loto" role="group" aria-labelledby="titre-numeros-${esc(cible)}">${numeros}</div>
@@ -984,7 +985,12 @@ function actionGrille(action, bouton, code) {
   const x = Number(bouton.dataset.n);
   const g = lireGrille(cible, code);
   const grille = { numeros: [...g.numeros], bonus: g.bonus };
-  if (action === "loto-effacer") {
+  if (action === "loto-flash") {
+    const flash = grilleFlash(lireReglesLoto(cible === "joueur" ? lireEtat(store.get(`etat:${code}`))?.loto : chargerPartie(code)?.loto));
+    grille.numeros = flash.numeros;
+    grille.bonus = flash.bonus;
+    annoncer(`Grille Flash : ${flash.numeros.join(", ")}, bonus ${flash.bonus}.`);
+  } else if (action === "loto-effacer") {
     grille.numeros = [];
     grille.bonus = null;
     annoncer("Grille réinitialisée.");

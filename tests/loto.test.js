@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lireReglesLoto, validerGrille, lireTirage, tirerBoule, tirageFini, resultatTirage, classementLoto, bonsNumeros, proximite } from "../js/loto.js";
+import { lireReglesLoto, validerGrille, lireTirage, tirerBoule, tirageFini, resultatTirage, classementLoto, bonsNumeros, proximite, grilleFlash } from "../js/loto.js";
 import { lireEtat, validerProno } from "../js/partie.js";
 import { classementSansOrdre } from "../js/score.js";
 
@@ -119,4 +119,11 @@ test("peu de joueurs : numéros les plus proches, puis bonus le plus proche", ()
     [4, 10, 4, "bonus-proche"],
     [5, 10, 4, null],
   ]);
+});
+
+test("grille Flash : une grille complète et valide", () => {
+  for (let i = 0; i < 50; i++) {
+    const g = grilleFlash(regles);
+    assert.deepEqual(validerGrille([...g.numeros, g.bonus], regles), [...g.numeros, g.bonus]);
+  }
 });

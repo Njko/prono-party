@@ -70,6 +70,13 @@ export function hasard(n) {
   return tab[0] % n;
 }
 
+/** Grille Flash : K numéros et un bonus tirés au hasard, comme au Loto pour les indécis. */
+export function grilleFlash(regles, aleatoire = hasard) {
+  let t = null;
+  for (let i = 0; i <= regles.nombres; i++) t = tirerBoule(t, regles, aleatoire);
+  return { numeros: [...t.numeros].sort((a, b) => a - b), bonus: t.bonus };
+}
+
 /** Numéros d'une grille sortis au tirage (en cours ou fini), et bonus trouvé. */
 export function bonsNumeros(grille, tirage) {
   const sortis = new Set(tirage?.numeros ?? []);
