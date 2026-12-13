@@ -1,6 +1,6 @@
 # Consignes pour les agents de code
 
-Prono Party : pronostics entre amis pendant une soirée de concours télévisé (Eurovision, Miss France). Site **100 % statique** en français : HTML, CSS et JavaScript (modules ES), sans framework, sans dépendance npm ni étape de build. Publié sur GitHub Pages depuis `main`. Spécification : `docs/specification.md`.
+Prono Party : pronostics entre amis pendant une soirée de concours télévisé (Eurovision, Miss France), avec ou sans ordre à deviner, ou loto avec tirage au sort. Site **100 % statique** en français : HTML, CSS et JavaScript (modules ES), sans framework, sans dépendance npm ni étape de build. Publié sur GitHub Pages depuis `main`. Spécification : `docs/specification.md`.
 
 ## Git
 
@@ -22,7 +22,8 @@ npm start   # serveur local : http://localhost:8000
 | `js/liaison.js` | Liaison pair-à-pair : salle d'accueil, attribution des places, salle par joueur, messages `bonjour`, `place`, `etat`, `prono`, `recu` |
 | `js/modeles.js` | Modèles de candidats (Miss France, Eurovision) |
 | `js/partie.js` | Code de partie, nettoyage et validation des données reçues (module pur) |
-| `js/score.js` | Calcul de l'écart, des places exactes et du classement des joueurs, départage des ex aequo (module pur) |
+| `js/score.js` | Calcul de l'écart, des places exactes et du classement des joueurs, départage des ex aequo ; classement sans ordre (module pur) |
+| `js/loto.js` | Mode loto : règles, grilles, tirage au sort, classement aux bons numéros puis au bonus (module pur) |
 | `js/relais.js` | Relais Nostr de mise en relation, repris dans la CSP |
 | `js/turn.js` | Relais TURN Metered (réseaux mobiles 4G/5G) : clé API publique, origine reprise dans la CSP |
 | `vendor/` | Trystero (WebRTC) et qrcode-generator, copiés localement |

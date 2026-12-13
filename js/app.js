@@ -1,7 +1,8 @@
 // Écrans et routeur (fragment d'URL « #/… »). Voir docs/specification.md.
 
-import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, memePrenom, nouveauJeton, lireEtat, validerPronostic, reporterBrouillon, BORNES, PHASES } from "./partie.js";
-import { classement, detail, heureEnTete } from "./score.js";
+import { nouveauCode, lireCode, lireCandidats, bornerN, nettoyerTexte, nettoyerPrenom, memePrenom, nouveauJeton, lireEtat, validerProno, reporterBrouillon, modeDe, avecOrdre, BORNES, PHASES } from "./partie.js";
+import { classement, classementSansOrdre, detail, heureEnTete } from "./score.js";
+import { LOTO_DEFAUT, BORNES_LOTO, lireReglesLoto, validerGrille, lireTirage, tirerBoule, tirageFini, resultatTirage, bonsNumeros, classementLoto } from "./loto.js";
 import { MODELES } from "./modeles.js";
 import { liaisonOrga, liaisonJoueur, rejoindreTrystero } from "./liaison.js";
 
@@ -64,6 +65,7 @@ function assurerLiaison(role, code, demarrer) {
 let edition = false; // formulaire de la partie ouvert sur une partie existante
 let correction = false; // résultat publié en cours de correction
 const brouillonsSaisie = new Map(); // place → pronostic saisi par l'organisateur pour un joueur
+const grillesSaisie = new Map(); // place → grille de loto saisie par l'organisateur pour un joueur
 
 // Une seule copie en mémoire par partie : la liaison et les écrans modifient le même objet.
 const parties = new Map();
@@ -138,6 +140,10 @@ function etatPublic(partie, place) {
   const visibles = partie.phase === "clos" || partie.phase === "resultats";
   return {
     phase: partie.phase,
+    mode: modeDe(partie),
+    ordre: avecOrdre(partie),
+    loto: partie.loto ?? null,
+    tirage: partie.phase === "clos" || partie.phase === "resultats" ? (partie.tirage ?? null) : null,
     nom: partie.nom,
     candidats: partie.candidats,
     n: partie.n,
@@ -153,7 +159,7 @@ function etatPublic(partie, place) {
 
 function enregistrerProno(partie, place, liste) {
   if (partie.phase !== "vote") return { ok: false, raison: partie.phase === "preparation" ? "pas-ouvert" : "clos" };
-  const valide = validerPronostic(liste, partie.candidats.map((c) => c.id), partie.n);
+  const valide = validerProno(liste, partie);
   if (!valide || !partie.joueurs[place]) return { ok: false, raison: "invalide" };
   // Heure de réception chez l'organisateur (ou de sa saisie pour un joueur sans téléphone), jamais
   // celle du téléphone : elle sert à départager les ex aequo (js/score.js).
@@ -163,6 +169,9 @@ function enregistrerProno(partie, place, liste) {
   sauverPartie(partie);
   return { ok: true, liste: valide };
 }
+
+/** Vrai si l'on connaît le jeu de la partie (mode, candidats) : faux en début de récupération. */
+const jeuConnu = (partie) => Boolean(partie.mode || partie.candidats?.length);
 
 /**
  * Partie récupérée sur un autre appareil (partie.reprise) : reconstituée à partir des sauvegardes
@@ -175,15 +184,32 @@ function restaurer(partie, place, data) {
   if (!partie.reprise) return false;
   const etat = lireEtat(data?.etat);
   let change = false;
-  if (etat && !partie.candidats.length) {
-    Object.assign(partie, { nom: etat.nom, candidats: etat.candidats, n: etat.n, phase: etat.phase, resultat: etat.resultat });
+  if (etat && !jeuConnu(partie)) {
+    Object.assign(partie, {
+      mode: etat.mode,
+      ordre: etat.ordre,
+      loto: etat.loto,
+      tirage: etat.tirage,
+      nom: etat.nom,
+      candidats: etat.candidats,
+      n: etat.n,
+      phase: etat.phase,
+      resultat: etat.resultat,
+    });
     change = true;
   }
-  const compatible = etat && JSON.stringify(etat.candidats) === JSON.stringify(partie.candidats) && etat.n === partie.n;
+  const memeJeu = (a, b) =>
+    a.mode === modeDe(b) && JSON.stringify(a.candidats) === JSON.stringify(b.candidats) && a.n === b.n && JSON.stringify(a.loto) === JSON.stringify(b.loto ?? null);
+  const compatible = etat && jeuConnu(partie) && memeJeu(etat, partie);
   if (compatible) {
     if (PHASES.indexOf(etat.phase) > PHASES.indexOf(partie.phase)) {
       partie.phase = etat.phase;
       if (etat.resultat) partie.resultat = etat.resultat;
+      change = true;
+    }
+    // Loto : un téléphone a vu plus de boules tirées que la copie actuelle.
+    if (etat.tirage && etat.tirage.numeros.length + (etat.tirage.bonus ? 1 : 0) > (partie.tirage?.numeros.length ?? 0) + (partie.tirage?.bonus ? 1 : 0)) {
+      partie.tirage = etat.tirage;
       change = true;
     }
     for (const [k, j] of Object.entries(etat.joueurs)) {
@@ -199,9 +225,8 @@ function restaurer(partie, place, data) {
       change = true;
     }
   }
-  if (partie.candidats.length && partie.joueurs[place] && !partie.pronostics[place]) {
-    const ids = partie.candidats.map((c) => c.id);
-    const liste = validerPronostic(data?.recu, ids, partie.n) ?? (compatible ? etat.monProno : null);
+  if (jeuConnu(partie) && partie.joueurs[place] && !partie.pronostics[place]) {
+    const liste = validerProno(data?.recu, partie) ?? (compatible ? etat.monProno : null);
     if (liste) {
       partie.pronostics[place] = liste;
       partie.enTete ??= {};
@@ -271,18 +296,19 @@ function vueOrga(code, sousRoute, place) {
   const l = demarrerOrga(code, partie);
   garderEcranAllume();
   if (l.objet?.enPause?.()) return vuePauseOrga(code);
-  if (partie.reprise && !partie.candidats.length) return vueAttenteReprise(code, l);
+  if (partie.reprise && !jeuConnu(partie)) return vueAttenteReprise(code, l);
   if (sousRoute === "saisie" && partie.joueurs[place]) return vueSaisieOrga(partie, place);
   const relies = l.objet?.relies() ?? new Set();
   const joueurs = Object.entries(partie.joueurs);
   const votants = joueurs.filter(([k]) => partie.pronostics[k]).length;
   const ouvert = partie.phase === "preparation" || partie.phase === "vote";
+  const loto = modeDe(partie) === "loto";
   return `
     <header class="entete">
       <p class="surtitre">Organisateur · partie ${esc(code)}</p>
       <h1>${esc(partie.nom || "Votre partie")}</h1>
       <div class="statuts">${badgePhase(partie.phase)}${pastilleOrga(l)}</div>
-      <p class="doux" data-annonce="phase">${PHASE_ORGA[partie.phase]}</p>
+      <p class="doux" data-annonce="phase">${loto && partie.phase === "clos" ? "Le vote est clos. Place au tirage !" : PHASE_ORGA[partie.phase]}</p>
       ${
         l.objet?.autreHote?.()
           ? `<div class="statut-envoi statut-ko" role="alert"><strong>Une autre page d'organisateur est ouverte pour cette partie</strong><span>${
@@ -303,7 +329,8 @@ function vueOrga(code, sousRoute, place) {
           : ""
       }
     </header>
-    ${partie.phase === "clos" || (partie.phase === "resultats" && correction) ? blocResultatOrga(partie) : ""}
+    ${loto && partie.phase === "clos" ? blocTirageOrga(partie) : ""}
+    ${!loto && (partie.phase === "clos" || (partie.phase === "resultats" && correction)) ? blocResultatOrga(partie) : ""}
     ${partie.phase === "resultats" && !correction ? blocClassement(partie, partie.resultat, null) : ""}
     ${
       ouvert
@@ -338,8 +365,12 @@ function vueOrga(code, sousRoute, place) {
         : ""
     }
     ${partie.phase === "clos" || partie.phase === "resultats" ? blocPronostics(partie, partie.resultat && !correction ? partie.resultat : null) : ""}
-    <h2>Candidats (${partie.candidats.length}) · top ${partie.n}</h2>
-    <details class="carte"><summary>Voir la liste</summary>${listeCandidats(partie.candidats)}</details>
+    ${
+      loto
+        ? `<h2>Loto</h2><p>${descriptionLoto(partie.loto)}</p>`
+        : `<h2>Candidats (${partie.candidats.length}) · ${avecOrdre(partie) ? `top ${partie.n} dans l'ordre` : `${partie.n} à choisir, sans ordre`}</h2>
+    <details class="carte"><summary>Voir la liste</summary>${listeCandidats(partie.candidats)}</details>`
+    }
     <div class="actions">${actionsOrga(partie)}</div>
     <p class="doux">Gardez cette page ouverte toute la soirée : c'est elle qui relie les téléphones des joueurs.</p>`;
 }
@@ -363,7 +394,7 @@ function actionsOrga(partie) {
       return `<button type="button" class="btn btn-principal" data-action="fermer-vote">Fermer le vote</button>
            <p class="doux">Fermez le vote au début de l'annonce des résultats.</p>`;
     case "resultats":
-      return correction ? "" : `<button type="button" class="btn" data-action="corriger">Corriger le résultat</button>`;
+      return correction || modeDe(partie) === "loto" ? "" : `<button type="button" class="btn" data-action="corriger">Corriger le résultat</button>`;
     default:
       return "";
   }
@@ -375,6 +406,7 @@ function blocResultatOrga(partie) {
   return `
     <section class="carte">
       <h2>Classement réel (top ${partie.n})</h2>
+      ${avecOrdre(partie) ? "" : `<p class="doux">Saisissez le vrai top ${partie.n}, la gagnante en premier : elle départage les joueurs à égalité.</p>`}
       ${vueTop("resultat", partie.candidats, partie.n, liste)}
       <div class="actions collant">
         <button type="button" class="btn btn-principal" data-action="publier" ${complet ? "" : "disabled"}>Publier les résultats</button>
@@ -388,14 +420,17 @@ function vueSaisieOrga(partie, place) {
   if (partie.phase !== "vote") {
     return `<h1>Pronostic de ${esc(prenom)}</h1><p>Le vote n'est pas ouvert.</p><p><a class="btn" href="#/orga/${esc(partie.code)}">Retour</a></p>`;
   }
-  const liste = lireBrouillon(`saisie:${place}`, partie.code);
+  const cible = `saisie:${place}`;
+  const loto = modeDe(partie) === "loto";
+  const liste = loto ? null : lireBrouillon(cible, partie.code);
+  const complet = loto ? Boolean(listeGrille(lireGrille(cible, partie.code), partie.loto)) : liste.length === partie.n;
   return `
     <p class="surtitre">Organisateur · saisie pour un joueur</p>
-    <h1>Pronostic de ${esc(prenom)}</h1>
+    <h1>${loto ? "Grille" : "Pronostic"} de ${esc(prenom)}</h1>
     <p class="doux">Saisie par l'organisateur, par exemple quand le téléphone du joueur n'arrive pas à se relier.</p>
-    ${vueTop(`saisie:${place}`, partie.candidats, partie.n, liste)}
+    ${loto ? vueGrille(cible, partie.loto, lireGrille(cible, partie.code)) : vueTop(cible, partie.candidats, partie.n, liste, avecOrdre(partie))}
     <div class="actions collant">
-      <button type="button" class="btn btn-principal" data-action="enregistrer-saisie" data-place="${place}" ${liste.length === partie.n ? "" : "disabled"}>Enregistrer</button>
+      <button type="button" class="btn btn-principal" data-action="enregistrer-saisie" data-place="${place}" ${complet ? "" : "disabled"}>Enregistrer</button>
       <a class="btn" href="#/orga/${esc(partie.code)}">Annuler</a>
     </div>`;
 }
@@ -422,22 +457,41 @@ function vuePreparation(code, partie) {
   const nom = partie?.nom ?? "";
   const texte = partie ? partie.candidats.map((c) => c.nom).join("\n") : "";
   const n = partie?.n ?? 5;
+  const loto = modeDe(partie) === "loto";
+  const regles = lireReglesLoto(partie?.loto ?? LOTO_DEFAUT);
+  const option = (valeur, titre, aide, coche) =>
+    `<label class="option"><input type="radio" name="mode" value="${valeur}" ${coche ? "checked" : ""}><span><strong>${titre}</strong><span class="doux">${aide}</span></span></label>`;
   return `
     <h1>${partie ? "Modifier la partie" : "Préparer la partie"}</h1>
     <form id="form-partie" novalidate>
-      <p class="doux">Partir d'un modèle, à compléter et corriger :</p>
-      <div class="modeles">
-        ${Object.entries(MODELES)
-          .map(([cle, m]) => `<button type="button" class="btn" data-modele="${cle}">${esc(m.nom)}</button>`)
-          .join("")}
-      </div>
+      <fieldset class="modes">
+        <legend>Type de partie</legend>
+        ${option("classement", "Classement", "Miss France, Eurovision… : chacun pronostique le top des candidats.", !loto)}
+        ${option("loto", "Loto", "Chacun coche ses numéros et un numéro bonus, puis vous lancez le tirage au sort.", loto)}
+      </fieldset>
       <label for="nom">Nom de la partie</label>
-      <input type="text" id="nom" maxlength="${BORNES.nomMax}" value="${esc(nom)}" placeholder="Eurovision chez Nico">
-      <label for="candidats">Candidats, un par ligne</label>
-      <textarea id="candidats" rows="12" spellcheck="false" aria-describedby="compte">${esc(texte)}</textarea>
-      <p class="doux" id="compte" aria-live="polite"></p>
-      <label for="n">Taille du top à pronostiquer</label>
-      <input type="number" id="n" min="1" max="${BORNES.nMax}" value="${n}" inputmode="numeric">
+      <input type="text" id="nom" maxlength="${BORNES.nomMax}" value="${esc(nom)}" placeholder="${loto ? "Loto du réveillon" : "Eurovision chez Nico"}">
+      <div id="bloc-classement" ${loto ? "hidden" : ""}>
+        <p class="doux">Partir d'un modèle, à compléter et corriger :</p>
+        <div class="modeles">
+          ${Object.entries(MODELES)
+            .map(([cle, m]) => `<button type="button" class="btn" data-modele="${cle}">${esc(m.nom)}</button>`)
+            .join("")}
+        </div>
+        <label for="candidats">Candidats, un par ligne</label>
+        <textarea id="candidats" rows="12" spellcheck="false" aria-describedby="compte">${esc(texte)}</textarea>
+        <p class="doux" id="compte" aria-live="polite"></p>
+        <label for="n">Taille du top à pronostiquer</label>
+        <input type="number" id="n" min="1" max="${BORNES.nMax}" value="${n}" inputmode="numeric">
+        <label class="case"><input type="checkbox" id="ordre" ${partie && !avecOrdre(partie) ? "" : "checked"}><span><strong>Deviner l'ordre</strong><span class="doux">Coché : chacun classe son top, le plus petit écart gagne. Décoché : chacun choisit ses candidats sans les classer, un point par candidat qui finit dans le top.</span></span></label>
+      </div>
+      <div id="bloc-loto" ${loto ? "" : "hidden"}>
+        <label for="nombres">Numéros à cocher</label>
+        <input type="number" id="nombres" min="${BORNES_LOTO.nombresMin}" max="${BORNES_LOTO.nombresMax}" value="${regles.nombres}" inputmode="numeric">
+        <label for="max">Parmi les numéros de 1 à</label>
+        <input type="number" id="max" min="${BORNES_LOTO.maxMin}" max="${BORNES_LOTO.maxMax}" value="${regles.max}" inputmode="numeric">
+        <p class="doux">Plus un numéro bonus parmi ${BORNES_LOTO.bonus}. Comme au Loto : 5 numéros sur 49.</p>
+      </div>
       <p class="erreur" id="erreur" hidden></p>
       <div class="actions">
         <button type="submit" class="btn btn-principal">Enregistrer</button>
@@ -445,6 +499,12 @@ function vuePreparation(code, partie) {
       </div>
     </form>
     ${partie ? "" : `<p class="doux">Votre appareil a perdu une partie déjà lancée ? <a href="#/recuperer">Récupérer une partie avec son code</a></p>`}`;
+}
+
+/** « 5 numéros parmi 49, plus un numéro bonus parmi 12. » */
+function descriptionLoto(loto) {
+  const r = lireReglesLoto(loto);
+  return `${pluriel(r.nombres, "numéro", "numéros")} parmi ${r.max}, plus un numéro bonus parmi ${r.bonus}.`;
 }
 
 function brancherPreparation(code) {
@@ -457,6 +517,13 @@ function brancherPreparation(code) {
   };
   compter();
   champ("candidats").addEventListener("input", compter);
+  const modeChoisi = () => form.querySelector('input[name="mode"]:checked')?.value ?? "classement";
+  form.querySelectorAll('input[name="mode"]').forEach((r) =>
+    r.addEventListener("change", () => {
+      champ("bloc-classement").hidden = modeChoisi() === "loto";
+      champ("bloc-loto").hidden = modeChoisi() !== "loto";
+    })
+  );
   form.querySelectorAll("[data-modele]").forEach((b) =>
     b.addEventListener("click", () => {
       const m = MODELES[b.dataset.modele];
@@ -472,17 +539,32 @@ function brancherPreparation(code) {
   });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    const candidats = lireCandidats(champ("candidats").value);
+    const loto = modeChoisi() === "loto";
+    const candidats = loto ? [] : lireCandidats(champ("candidats").value);
     const erreur = champ("erreur");
-    if (candidats.length < BORNES.candidatsMin) {
+    if (!loto && candidats.length < BORNES.candidatsMin) {
       signalerErreur(champ("candidats"), erreur, `Il faut au moins ${BORNES.candidatsMin} candidats.`);
       return;
     }
     const partie = chargerPartie(code) ?? { code, phase: "preparation", joueurs: {}, pronostics: {}, enTete: {}, resultat: null };
     if (partie.phase !== "preparation") return;
+    const ancienJeu = JSON.stringify([modeDe(partie), partie.loto ?? null]);
     partie.nom = nettoyerTexte(champ("nom").value);
-    partie.candidats = candidats;
-    partie.n = bornerN(champ("n").value, candidats.length);
+    partie.mode = loto ? "loto" : "classement";
+    if (loto) {
+      partie.loto = lireReglesLoto({ nombres: champ("nombres").value, max: champ("max").value });
+      partie.candidats = [];
+      partie.n = partie.loto.nombres + 1;
+      partie.ordre = false;
+    } else {
+      partie.loto = null;
+      partie.candidats = candidats;
+      partie.n = bornerN(champ("n").value, candidats.length);
+      partie.ordre = champ("ordre").checked;
+    }
+    partie.tirage = null;
+    // Les pronostics ne partent qu'à l'ouverture du vote : rien à jeter ici, mais on reste prudent.
+    if (ancienJeu !== JSON.stringify([partie.mode, partie.loto])) partie.pronostics = {};
     edition = false;
     changerPartie(partie);
   });
@@ -539,7 +621,7 @@ function brancherRecuperer() {
     signalerErreur(champ, document.getElementById("erreur-recuperer"), code ? null : "Ce code n'est pas valide : il fait 6 caractères.");
     if (!code) return;
     if (!chargerPartie(code)) {
-      sauverPartie({ code, reprise: true, nom: "", phase: "preparation", candidats: [], n: 1, joueurs: {}, pronostics: {}, enTete: {}, resultat: null });
+      sauverPartie({ code, reprise: true, mode: null, nom: "", phase: "preparation", candidats: [], n: 1, joueurs: {}, pronostics: {}, enTete: {}, resultat: null });
     }
     location.hash = `#/orga/${code}`;
   });
@@ -622,6 +704,19 @@ function actionOrga(action, bouton, code) {
       correction = false;
       return changerPartie(partie);
     }
+    case "tirer": {
+      if (partie.phase !== "clos" || modeDe(partie) !== "loto") return;
+      partie.tirage = tirerBoule(partie.tirage, partie.loto);
+      const t = partie.tirage;
+      const bonus = t.bonus !== null;
+      annoncer(bonus ? `Numéro bonus : ${t.bonus}.` : `Boule ${t.numeros.length} : ${t.numeros.at(-1)}.`);
+      // Dernière boule (le bonus) : les résultats sont publiés tout de suite.
+      if (tirageFini(t, partie.loto)) {
+        partie.resultat = resultatTirage(t, partie.loto);
+        partie.phase = "resultats";
+      }
+      return changerPartie(partie);
+    }
     case "corriger":
       correction = true;
       partie.brouillonResultat = [...partie.resultat];
@@ -632,9 +727,12 @@ function actionOrga(action, bouton, code) {
       return rendre();
     case "enregistrer-saisie": {
       const place = Number(bouton.dataset.place);
-      const rep = enregistrerProno(partie, place, lireBrouillon(`saisie:${place}`, code));
+      const cible = `saisie:${place}`;
+      const liste = modeDe(partie) === "loto" ? listeGrille(lireGrille(cible, code), partie.loto) : lireBrouillon(cible, code);
+      const rep = enregistrerProno(partie, place, liste);
       if (rep.ok) {
         brouillonsSaisie.delete(place);
+        grillesSaisie.delete(place);
         liaison?.objet?.diffuser?.();
         location.hash = `#/orga/${code}`;
       }
@@ -722,9 +820,10 @@ function ecrireBrouillon(cible, code, liste) {
   }
 }
 
-function vueTop(cible, candidats, n, liste) {
+function vueTop(cible, candidats, n, liste, ordre = true) {
   const nom = new Map(candidats.map((c) => [c.id, c.nom]));
   const plein = liste.length >= n;
+  if (!ordre) return vueSelection(cible, candidats, n, liste, nom, plein);
   const bouton = (action, i, signe, libelle, inactif) =>
     `<button type="button" class="mini" data-action="${action}" data-cible="${esc(cible)}" data-i="${i}" data-id="${esc(liste[i])}" aria-label="${esc(libelle)}" ${inactif ? "disabled" : ""}>${signe}</button>`;
   const places = Array.from({ length: n }, (_, i) => {
@@ -762,7 +861,8 @@ function actionTop(action, bouton, code) {
   ecrireBrouillon(cible, code, propre);
   const nom = nomCandidat(bouton.dataset.id, bouton);
   const place = propre.indexOf(bouton.dataset.id);
-  annoncer(place < 0 ? `${nom} : hors du top.` : `${nom} : ${ordinal(place + 1)} place.`);
+  const sansOrdre = Boolean(app.querySelector(".top.sans-ordre"));
+  annoncer(place < 0 ? `${nom} : ${sansOrdre ? "retiré" : "hors du top"}.` : sansOrdre ? `${nom} : choisi.` : `${nom} : ${ordinal(place + 1)} place.`);
   rendre();
 }
 
@@ -773,12 +873,117 @@ function nomCandidat(id, bouton) {
   return app.querySelector(`.top-nom[data-id="${CSS.escape(id)}"]`)?.textContent.trim() ?? "";
 }
 
+/** Choix de N candidats sans ordre : mêmes tuiles que le top, sans places ni flèches. */
+function vueSelection(cible, candidats, n, liste, nom, plein) {
+  const cases = Array.from({ length: n }, (_, i) => {
+    const id = liste[i];
+    if (!id) return `<li class="top-libre">Choix libre</li>`;
+    const c = nom.get(id);
+    return `<li><span class="top-nom" data-id="${esc(id)}">${esc(c)}</span>${lienPortrait(c, ICONE_PORTRAIT, "portrait-top")}<span class="top-actions"><button type="button" class="mini" data-action="top-retirer" data-cible="${esc(cible)}" data-i="${i}" data-id="${esc(id)}" aria-label="${esc(`Retirer ${c}`)}">✕</button></span></li>`;
+  }).join("");
+  const restants = candidats.filter((c) => !liste.includes(c.id));
+  return `
+    <ul class="top sans-ordre" role="list">${cases}</ul>
+    <p class="doux">${plein ? "Votre sélection est complète. Retirez un candidat pour en choisir un autre." : `Touchez ${n > 1 ? `vos ${n} candidats` : "votre candidat"} : l'ordre ne compte pas.`}</p>
+    <div class="choix">${restants
+      .map(
+        (c) =>
+          `<div class="choix-case"><button type="button" class="choix-btn" data-action="top-ajouter" data-cible="${esc(cible)}" data-id="${esc(c.id)}" ${plein ? "disabled" : ""}>${esc(c.nom)}${plein ? "" : `<span class="sr-only"> : choisir</span>`}</button>${lienPortrait(c.nom, ICONE_PORTRAIT, "portrait")}</div>`
+      )
+      .join("")}</div>`;
+}
+
+// --- Loto : grille à cocher (joueur, saisie de l'organisateur) ------------------------------------
+
+const grilleVide = () => ({ numeros: [], bonus: null });
+const grilleDe = (liste) => (Array.isArray(liste) && liste.length > 1 ? { numeros: liste.slice(0, -1), bonus: liste.at(-1) } : null);
+/** Grille complète, en liste prête à envoyer (numéros croissants puis bonus) ; null si incomplète. */
+const listeGrille = (g, loto) => (g && g.bonus !== null ? validerGrille([...g.numeros, g.bonus], lireReglesLoto(loto)) : null);
+
+/** Grille en cours de remplissage selon sa cible : « joueur » ou « saisie:<place> ». */
+function lireGrille(cible, code) {
+  let g;
+  let loto;
+  if (cible === "joueur") {
+    const profil = chargerProfil(code);
+    const etat = lireEtat(store.get(`etat:${code}`));
+    loto = etat?.loto;
+    g = profil.grille ?? grilleDe(profil.recu) ?? grilleDe(etat?.monProno);
+  } else {
+    const place = Number(cible.split(":")[1]);
+    const partie = chargerPartie(code);
+    loto = partie.loto;
+    g = grillesSaisie.get(place) ?? grilleDe(partie.pronostics[place]);
+  }
+  // Les règles ont pu changer avant le vote : on ne garde que ce qui entre encore dans la grille.
+  const r = lireReglesLoto(loto);
+  const numeros = [...new Set(g?.numeros ?? [])].filter((x) => Number.isInteger(x) && x >= 1 && x <= r.max).slice(0, r.nombres);
+  const bonus = Number.isInteger(g?.bonus) && g.bonus >= 1 && g.bonus <= r.bonus ? g.bonus : null;
+  return { numeros, bonus };
+}
+
+function ecrireGrille(cible, code, grille) {
+  if (cible === "joueur") {
+    const profil = chargerProfil(code);
+    profil.grille = grille;
+    sauverProfil(code, profil);
+    const etat = lireEtat(store.get(`etat:${code}`));
+    if (etat) envoiAutomatique(code, profil, etat, true);
+  } else {
+    grillesSaisie.set(Number(cible.split(":")[1]), grille);
+  }
+}
+
+const boule = (x, classe = "") => `<span class="boule ${classe}">${x}</span>`;
+
+function vueGrille(cible, loto, grille) {
+  const r = lireReglesLoto(loto);
+  const plein = grille.numeros.length >= r.nombres;
+  const numeros = Array.from({ length: r.max }, (_, i) => {
+    const x = i + 1;
+    const coche = grille.numeros.includes(x);
+    return `<button type="button" class="case-loto" data-action="loto-numero" data-cible="${esc(cible)}" data-n="${x}" aria-pressed="${coche}" ${!coche && plein ? "disabled" : ""}>${x}</button>`;
+  }).join("");
+  const bonus = Array.from({ length: r.bonus }, (_, i) => {
+    const x = i + 1;
+    return `<button type="button" class="case-loto case-bonus" data-action="loto-bonus" data-cible="${esc(cible)}" data-n="${x}" aria-pressed="${grille.bonus === x}">${x}</button>`;
+  }).join("");
+  const choisis = [...grille.numeros].sort((a, b) => a - b);
+  return `
+    <div class="grille-resume" aria-hidden="true">${choisis.map((x) => boule(x)).join("")}${Array.from({ length: r.nombres - choisis.length }, () => boule("?", "boule-vide")).join("")}${boule(grille.bonus ?? "?", grille.bonus ? "boule-bonus" : "boule-bonus boule-vide")}</div>
+    <h3 id="titre-numeros-${esc(cible)}">${pluriel(r.nombres, "numéro", "numéros")} à cocher <span class="doux">(${grille.numeros.length}/${r.nombres})</span></h3>
+    <div class="grille-loto" role="group" aria-labelledby="titre-numeros-${esc(cible)}">${numeros}</div>
+    ${plein ? `<p class="doux">Grille complète : décochez un numéro pour en choisir un autre.</p>` : ""}
+    <h3 id="titre-bonus-${esc(cible)}">Numéro bonus <span class="doux">(1 parmi ${r.bonus})</span></h3>
+    <div class="grille-loto grille-bonus" role="group" aria-labelledby="titre-bonus-${esc(cible)}">${bonus}</div>`;
+}
+
+function actionGrille(action, bouton, code) {
+  const cible = bouton.dataset.cible;
+  const x = Number(bouton.dataset.n);
+  const g = lireGrille(cible, code);
+  const grille = { numeros: [...g.numeros], bonus: g.bonus };
+  if (action === "loto-numero") {
+    const i = grille.numeros.indexOf(x);
+    if (i >= 0) grille.numeros.splice(i, 1);
+    else grille.numeros.push(x);
+    annoncer(i >= 0 ? `${x} décoché.` : `${x} coché.`);
+  } else {
+    grille.bonus = grille.bonus === x ? null : x;
+    annoncer(grille.bonus ? `Numéro bonus : ${x}.` : "Numéro bonus retiré.");
+  }
+  ecrireGrille(cible, code, grille);
+  rendre();
+}
+
 // --- Pronostics et classement (joueur, organisateur) ---------------------------------------------
 
 const nomsCandidats = (candidats) => new Map(candidats.map((c) => [c.id, c.nom]));
 
 /** partie : { candidats, joueurs, pronostics } ; resultat : top réel ou null (pas encore publié). */
 function blocPronostics(partie, resultat) {
+  if (modeDe(partie) === "loto") return blocGrilles(partie);
+  if (!avecOrdre(partie)) return blocSelections(partie, resultat);
   const noms = nomsCandidats(partie.candidats);
   // Après les résultats, les joueurs sont dans l'ordre du classement ; avant, dans l'ordre d'arrivée.
   const places = resultat
@@ -807,7 +1012,96 @@ function blocPronostics(partie, resultat) {
   return `<h2>Les pronostics</h2>${blocs.length ? `<ul class="pronos" role="list">${blocs.join("")}</ul>` : `<p class="doux">Aucun pronostic.</p>`}`;
 }
 
+/** Sélections sans ordre des joueurs, avec, après les résultats, ce qui est dans le vrai top. */
+function blocSelections(partie, resultat) {
+  const noms = nomsCandidats(partie.candidats);
+  const places = resultat
+    ? classementSansOrdre(partie.pronostics, resultat).map((l) => String(l.place))
+    : Object.keys(partie.joueurs).filter((k) => partie.pronostics[k]);
+  const blocs = places
+    .filter((k) => partie.joueurs[k] && partie.pronostics[k])
+    .map((k) => {
+      const prono = partie.pronostics[k];
+      const ligne = (id) => {
+        const rang = resultat ? resultat.indexOf(id) + 1 : 0;
+        const verdict = !resultat ? "" : rang ? `<span class="verdict exact">✓ ${ordinal(rang)}</span>` : `<span class="verdict">hors top</span>`;
+        return `<li><span class="nom-prono">${esc(noms.get(id))}</span>${verdict}</li>`;
+      };
+      const points = resultat ? prono.filter((id) => resultat.includes(id)).length : null;
+      return `<li class="prono-joueur">
+          <h3>${esc(partie.joueurs[k].prenom)}${points === null ? "" : ` <span class="doux">${pluriel(points, "point", "points")}</span>`}</h3>
+          <ul class="top-prono sans-ordre" role="list">${prono.map(ligne).join("")}</ul>
+        </li>`;
+    });
+  return `<h2>Les pronostics</h2>${blocs.length ? `<ul class="pronos" role="list">${blocs.join("")}</ul>` : `<p class="doux">Aucun pronostic.</p>`}`;
+}
+
+/** Une grille de loto en boules ; les numéros sortis (tirage en cours ou fini) sont mis en avant. */
+function boulesGrille(grille, tirage) {
+  const sortis = new Set(tirage?.numeros ?? []);
+  const numeros = grille.slice(0, -1);
+  const bonus = grille.at(-1);
+  const bonusTrouve = tirage?.bonus != null && tirage.bonus === bonus;
+  const lu = `${numeros.map((x) => (sortis.has(x) ? `${x} (sorti)` : x)).join(", ")}, bonus ${bonus}${bonusTrouve ? " (sorti)" : ""}`;
+  return `<span class="sr-only">${lu}</span><span class="boules" aria-hidden="true">${numeros
+    .map((x) => boule(x, sortis.has(x) ? "boule-sortie" : ""))
+    .join("")}${boule(bonus, `boule-bonus${bonusTrouve ? " boule-sortie" : ""}`)}</span>`;
+}
+
+const resumeBons = (grille, tirage) => {
+  const { numeros, bonus } = bonsNumeros(grille, tirage);
+  return `${pluriel(numeros.length, "bon numéro", "bons numéros")}${bonus ? " + bonus" : ""}`;
+};
+
+/** Grilles des joueurs (après la clôture), triées par bons numéros dès que le tirage commence. */
+function blocGrilles(partie) {
+  const tirage = partie.tirage;
+  const places = tirage?.numeros.length
+    ? classementLoto(partie.pronostics, tirage).map((l) => String(l.place))
+    : Object.keys(partie.joueurs).filter((k) => partie.pronostics[k]);
+  const blocs = places
+    .filter((k) => partie.joueurs[k] && partie.pronostics[k])
+    .map((k) => {
+      const g = partie.pronostics[k];
+      return `<li class="prono-joueur">
+          <h3>${esc(partie.joueurs[k].prenom)}${tirage?.numeros.length ? ` <span class="doux">${resumeBons(g, tirage)}</span>` : ""}</h3>
+          ${boulesGrille(g, tirage)}
+        </li>`;
+    });
+  return `<h2>Les grilles</h2>${blocs.length ? `<ul class="pronos" role="list">${blocs.join("")}</ul>` : `<p class="doux">Aucune grille.</p>`}`;
+}
+
+/** Boules tirées (et cases encore à tirer), la dernière sortie mise en avant. */
+function vueTirage(loto, tirage, anime = true) {
+  const r = lireReglesLoto(loto);
+  const t = tirage ?? { numeros: [], bonus: null };
+  const cases = Array.from({ length: r.nombres }, (_, i) =>
+    t.numeros[i] ? boule(t.numeros[i], i === t.numeros.length - 1 && t.bonus === null ? (anime ? "boule-nouvelle" : "") : "") : boule("", "boule-vide")
+  ).join("");
+  const bonus = t.bonus ? boule(t.bonus, `boule-bonus${anime ? " boule-nouvelle" : ""}`) : boule("", "boule-bonus boule-vide");
+  const derniere = t.bonus ? `Numéro bonus : ${t.bonus}` : t.numeros.length ? `Boule ${t.numeros.length} : ${t.numeros.at(-1)}` : "Le tirage va commencer";
+  return `<div class="tirage" aria-hidden="true">${cases}<span class="tirage-plus">+</span>${bonus}</div>
+    <p class="centre"><strong data-annonce="tirage">${derniere}</strong></p>`;
+}
+
+function blocTirageOrga(partie) {
+  const t = partie.tirage ?? { numeros: [], bonus: null };
+  const r = lireReglesLoto(partie.loto);
+  const libelle = t.numeros.length < r.nombres ? `Tirer la boule ${t.numeros.length + 1} sur ${r.nombres}` : "Tirer le numéro bonus";
+  return `
+    <section class="carte">
+      <h2>Tirage au sort</h2>
+      ${vueTirage(partie.loto, t)}
+      <div class="actions collant">
+        <button type="button" class="btn btn-principal" data-action="tirer">${libelle}</button>
+      </div>
+      <p class="doux">Chaque boule apparaît aussitôt sur les téléphones. Le classement est publié tout seul après le numéro bonus.</p>
+    </section>`;
+}
+
 function blocClassement(partie, resultat, maPlace) {
+  if (modeDe(partie) === "loto") return blocClassementLoto(partie, maPlace);
+  if (!avecOrdre(partie)) return blocClassementSansOrdre(partie, resultat, maPlace);
   const noms = nomsCandidats(partie.candidats);
   const lignes = classement(partie.pronostics, resultat, partie.enTete);
   const premiers = lignes.filter((l) => l.rang === 1).map((l) => partie.joueurs[l.place]?.prenom).filter(Boolean);
@@ -849,6 +1143,63 @@ function blocClassement(partie, resultat, maPlace) {
       <h2>Le vrai classement</h2>
       <ol class="classement-reel" role="list">${resultat.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>
     </section>`;
+}
+
+/** Podium et tableau de classement communs aux modes sans écart (colonnes données). */
+function podium(partie, lignes, maPlace, colonnes, notes, apres) {
+  const premiers = lignes.filter((l) => l.rang === 1).map((l) => partie.joueurs[l.place]?.prenom).filter(Boolean);
+  const prenom = (l) => esc(partie.joueurs[l.place]?.prenom ?? "?");
+  return `
+    <section class="carte podium">
+      ${
+        premiers.length
+          ? `<p class="surtitre centre">${premiers.length > 1 ? "Vainqueurs ex æquo" : "Vainqueur"}</p>
+             <p class="vainqueur"><span class="trophee" aria-hidden="true">🏆</span>${premiers.map(esc).join(" et ")}</p>`
+          : `<p>Personne n'a joué.</p>`
+      }
+      <table class="tableau-classement">
+        <caption class="sr-only">Classement des joueurs</caption>
+        <thead><tr><th scope="col">Rang</th><th scope="col">Joueur</th>${colonnes.map((c) => `<th scope="col" class="num">${c.titre}</th>`).join("")}</tr></thead>
+        <tbody>${lignes
+          .map(
+            (l) =>
+              `<tr class="${l.place === maPlace ? "moi" : ""} ${l.rang <= 3 ? `rang-${l.rang}` : ""}"><td><span class="rang">${l.rang}</span></td><td>${prenom(l)}${l.place === maPlace ? ` <span class="vous">(vous)</span>` : ""}</td>${colonnes
+                .map((c) => `<td class="num">${c.valeur(l)}</td>`)
+                .join("")}</tr>`
+          )
+          .join("")}</tbody>
+      </table>
+      ${notes.length ? `<ul class="departages doux">${notes.map((d) => `<li>${d}</li>`).join("")}</ul>` : ""}
+      ${apres}
+    </section>`;
+}
+
+function blocClassementSansOrdre(partie, resultat, maPlace) {
+  const noms = nomsCandidats(partie.candidats);
+  const lignes = classementSansOrdre(partie.pronostics, resultat);
+  const prenom = (l) => esc(partie.joueurs[l.place]?.prenom ?? "?");
+  const notes = lignes
+    .map((l, i) => (l.departage === "gagnante" ? `${prenom(lignes[i - 1])} passe devant ${prenom(l)} (même nombre de points) en ayant choisi la gagnante.` : ""))
+    .filter(Boolean);
+  const colonnes = [
+    { titre: "Points", valeur: (l) => l.trouves },
+    { titre: `<span aria-hidden="true">★</span><span class="sr-only">A choisi la gagnante</span>`, valeur: (l) => (l.vainqueurTrouve ? "★" : "") },
+  ];
+  return podium(partie, lignes, maPlace, colonnes, notes, `<h2>Le vrai classement</h2>
+      <ol class="classement-reel" role="list">${resultat.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>`);
+}
+
+function blocClassementLoto(partie, maPlace) {
+  const lignes = classementLoto(partie.pronostics, partie.tirage);
+  const prenom = (l) => esc(partie.joueurs[l.place]?.prenom ?? "?");
+  const notes = lignes
+    .map((l, i) => (l.departage === "bonus" ? `${prenom(lignes[i - 1])} passe devant ${prenom(l)} (autant de bons numéros) grâce au numéro bonus.` : ""))
+    .filter(Boolean);
+  const colonnes = [
+    { titre: `<span aria-hidden="true">Numéros</span><span class="sr-only">Bons numéros</span>`, valeur: (l) => l.bons },
+    { titre: "Bonus", valeur: (l) => (l.bonus ? `✓<span class="sr-only"> trouvé</span>` : "") },
+  ];
+  return podium(partie, lignes, maPlace, colonnes, notes, `<h2>Le tirage</h2>${vueTirage(partie.loto, partie.tirage, false)}`);
 }
 
 // --- Joueur ------------------------------------------------------------------------------------
@@ -921,41 +1272,69 @@ function corpsJoueur(code, profil, etat) {
   const joueurs = Object.values(etat.joueurs);
   const noms = nomsCandidats(etat.candidats);
   const maPlace = profil.place;
+  const loto = etat.mode === "loto";
   const listeJoueurs = `<h2>Joueurs (${joueurs.length})</h2><ul class="avatars" role="list">${joueurs
     .map((j) => `<li class="${j.aVote ? "a-vote" : ""}">${avatar(j.prenom)}${esc(j.prenom)}${j.aVote ? `<span class="sr-only">, a voté</span>` : ""}</li>`)
     .join("")}</ul>`;
-  const monProno = (liste) =>
-    liste ? `<ol class="classement-reel" role="list">${liste.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>` : `<p>Vous n'avez pas voté.</p>`;
+  const monProno = (liste) => {
+    if (!liste) return `<p>Vous n'avez pas voté.</p>`;
+    if (loto) return boulesGrille(liste, etat.tirage);
+    const balise = etat.ordre ? "ol" : "ul";
+    return `<${balise} class="classement-reel${etat.ordre ? "" : " sans-ordre"}" role="list">${liste.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</${balise}>`;
+  };
+  // Grille ou top en cours de composition, et ce qui partira à l'organisateur.
+  const composer = () => {
+    if (loto) {
+      const g = lireGrille("joueur", code);
+      return { vue: vueGrille("joueur", etat.loto, g), liste: listeGrille(g, etat.loto) ?? [...g.numeros, ...(g.bonus ? [g.bonus] : [])] };
+    }
+    const liste = lireBrouillon("joueur", code);
+    return { vue: vueTop("joueur", etat.candidats, etat.n, liste, etat.ordre), liste };
+  };
+  const quoi = loto ? "votre grille" : etat.ordre ? `votre top ${etat.n}` : `vos ${etat.n} favoris`;
   switch (etat.phase) {
     case "preparation": {
-      const liste = lireBrouillon("joueur", code);
+      const { vue, liste } = composer();
       const complet = liste.length === etat.n;
       return `<div class="carte">
-          <h2 class="titre-carte">Préparez votre top ${etat.n}</h2>
-          <p class="doux">Le vote n'est pas encore ouvert, mais vous pouvez déjà classer vos favoris.</p>
-          ${vueTop("joueur", etat.candidats, etat.n, liste)}
+          <h2 class="titre-carte">${loto ? "Remplissez votre grille" : etat.ordre ? `Préparez votre top ${etat.n}` : `Choisissez vos ${etat.n} favoris`}</h2>
+          <p class="doux">Le vote n'est pas encore ouvert, mais vous pouvez déjà ${loto ? "cocher vos numéros" : etat.ordre ? "classer vos favoris" : "faire votre choix"}.</p>
+          ${loto ? `<p class="doux">${descriptionLoto(etat.loto)}</p>` : ""}
+          ${vue}
           ${
             complet
-              ? `<p class="ok">✓ Top prêt : il sera envoyé tout seul à l'ouverture du vote. Vous pourrez encore le modifier jusqu'à la clôture.</p>`
-              : `<p class="doux">Complétez votre top : il sera envoyé tout seul à l'ouverture du vote.</p>`
+              ? `<p class="ok">✓ ${loto ? "Grille prête" : etat.ordre ? "Top prêt" : "Choix prêt"} : envoi automatique à l'ouverture du vote. Vous pourrez encore ${loto ? "la" : "le"} modifier jusqu'à la clôture.</p>`
+              : `<p class="doux">Complétez ${quoi} : envoi automatique à l'ouverture du vote.</p>`
           }
         </div>${listeJoueurs}`;
     }
     case "vote": {
-      const liste = lireBrouillon("joueur", code);
+      const { vue, liste } = composer();
       return `<div class="carte">
-          <h2 class="titre-carte">Classez votre top ${etat.n}</h2>
-          ${vueTop("joueur", etat.candidats, etat.n, liste)}
+          <h2 class="titre-carte">${loto ? "Remplissez votre grille" : etat.ordre ? `Classez votre top ${etat.n}` : `Choisissez vos ${etat.n} favoris`}</h2>
+          ${loto ? `<p class="doux">${descriptionLoto(etat.loto)}</p>` : ""}
+          ${vue}
           ${etatEnvoi(profil, liste, etat)}
         </div>${listeJoueurs}`;
     }
     case "clos":
+      if (loto) {
+        return `<p class="annonce">Le vote est clos. Place au tirage !</p>
+          <section class="carte"><h2>Tirage au sort</h2>${vueTirage(etat.loto, etat.tirage)}</section>
+          <div class="carte"><h2>Votre grille${etat.monProno && etat.tirage?.numeros.length ? ` <span class="doux">· ${resumeBons(etat.monProno, etat.tirage)}</span>` : ""}</h2>${monProno(etat.monProno)}</div>
+          ${blocPronostics(etat, null)}`;
+      }
       return `<p class="annonce">Le vote est clos. Place aux résultats !</p>
         <div class="carte"><h2>Votre pronostic</h2>${monProno(etat.monProno)}</div>
         ${blocPronostics(etat, null)}`;
     case "resultats":
+      if (loto) {
+        return `${blocClassement(etat, etat.resultat, maPlace)}
+          ${etat.monProno ? `<div class="carte"><h2>Votre grille <span class="doux">· ${resumeBons(etat.monProno, etat.tirage)}</span></h2>${monProno(etat.monProno)}</div>` : ""}
+          ${blocPronostics(etat, etat.resultat)}`;
+      }
       return `${blocClassement(etat, etat.resultat, maPlace)}
-        ${etat.monProno ? `<div class="carte"><h2>Votre détail</h2>${tableDetail(etat.monProno, etat.resultat, noms)}</div>` : ""}
+        ${etat.monProno ? `<div class="carte"><h2>Votre détail</h2>${tableDetail(etat.monProno, etat.resultat, noms, etat.ordre)}</div>` : ""}
         ${blocPronostics(etat, etat.resultat)}`;
     default:
       return "";
@@ -980,14 +1359,30 @@ function etatEnvoi(profil, liste, etat) {
     );
   if (memeListe(profil.envoye, liste))
     return bandeau("statut-attente", "Envoi en cours…", "En attente de la confirmation de l'organisateur.");
+  const [mot, incomplet, envoye] =
+    etat.mode === "loto" ? ["Grille", "Grille incomplète", "Elle sera envoyée"] : etat.ordre ? ["Top", "Top incomplet", "Il sera envoyé"] : ["Choix", "Choix incomplet", "Il sera envoyé"];
   if (liste.length < etat.n && recu)
-    return bandeau("statut-ko", "Top incomplet", "L'organisateur garde votre dernier pronostic complet. Complétez-le pour envoyer le nouveau.");
+    return bandeau("statut-ko", incomplet, "L'organisateur garde votre dernier pronostic complet. Complétez-le pour envoyer le nouveau.");
   if (liste.length < etat.n)
-    return bandeau("", `Top ${liste.length}/${etat.n}`, "Il sera envoyé automatiquement dès qu'il sera complet.", `Top ${liste.length} sur ${etat.n}`);
+    return bandeau("", `${mot} ${liste.length}/${etat.n}`, `${envoye} automatiquement dès ${etat.mode === "loto" ? "qu'elle" : "qu'il"} sera complet${etat.mode === "loto" ? "e" : ""}.`, `${mot} ${liste.length} sur ${etat.n}`);
   return bandeau("statut-attente", "Envoi en attente", "Il partira dès que votre téléphone sera relié à l'organisateur.");
 }
 
-function tableDetail(prono, resultat, noms) {
+function tableDetail(prono, resultat, noms, ordre = true) {
+  if (!ordre) {
+    const points = prono.filter((id) => resultat.includes(id)).length;
+    return `<table>
+      <caption class="sr-only">Détail de votre choix</caption>
+      <thead><tr><th scope="col">Candidat</th><th scope="col">Rang réel</th><th scope="col">Point</th></tr></thead>
+      <tbody>${prono
+        .map((id) => {
+          const rang = resultat.indexOf(id) + 1;
+          return `<tr><td>${esc(noms.get(id))}</td><td>${rang || "hors top"}</td><td>${rang ? 1 : 0}</td></tr>`;
+        })
+        .join("")}</tbody>
+      <tfoot><tr><td colspan="2">Total</td><td><strong>${points}</strong></td></tr></tfoot>
+    </table>`;
+  }
   const lignes = detail(prono, resultat);
   const total = lignes.reduce((s, l) => s + l.ecart, 0);
   return `<table>
@@ -1034,8 +1429,8 @@ function envoiAutomatique(code, profil, etat, modif = false) {
   if (etat.phase !== "vote") return;
   if (!modif && (profil.envoye || etat.monProno)) return;
   if (liaison?.role !== "joueur" || liaison.code !== code || !liaison.objet) return;
-  const liste = lireBrouillon("joueur", code);
-  if (liste.length !== etat.n || memeListe(profil.envoye, liste)) return;
+  const liste = etat.mode === "loto" ? listeGrille(lireGrille("joueur", code), etat.loto) : lireBrouillon("joueur", code);
+  if (!liste || liste.length !== etat.n || memeListe(profil.envoye, liste)) return;
   liaison.objet.envoyerProno(liste);
 }
 
@@ -1047,7 +1442,7 @@ function vueAccueil() {
   const joueur = store.get("joueur:dernier");
   return `
     <section class="accroche">
-      <p class="surtitre">Eurovision · Miss France · entre amis</p>
+      <p class="surtitre">Eurovision · Miss France · Loto · entre amis</p>
       <h1>Faites vos pronos, <span class="surligne">la soirée commence.</span></h1>
       <p>Chacun classe son top sur son téléphone. À l'annonce des résultats, l'appli désigne le pronostic le plus proche.</p>
       <div class="actions">
@@ -1056,7 +1451,7 @@ function vueAccueil() {
       </div>
     </section>
     <ol class="etapes" role="list">
-      <li><strong>L'organisateur crée la partie</strong><span>Il choisit les candidats et la taille du top.</span></li>
+      <li><strong>L'organisateur crée la partie</strong><span>Il choisit les candidats et la taille du top, ou lance un loto.</span></li>
       <li><strong>Les amis rejoignent</strong><span>Avec un QR code, sans compte ni installation.</span></li>
       <li><strong>Chacun classe son top</strong><span>Jusqu'à la clôture du vote, puis place au verdict.</span></li>
     </ol>
@@ -1124,6 +1519,11 @@ function vueRegles() {
         </tbody>
       </table></div>
     </div>
+    <h2>Sans deviner l'ordre</h2>
+    <p>L'organisateur peut décider que l'ordre ne compte pas. Chacun choisit alors N candidats sans les classer, et marque <strong>un point par candidat qui finit dans le vrai top N</strong>. Le plus de points gagne ; à égalité, passe devant celui qui avait choisi la gagnante ; sinon, ex æquo.</p>
+    <h2>Le loto</h2>
+    <p>Comme au Loto : chacun coche ses numéros (par exemple 5 parmi 49) et <strong>un numéro bonus parmi 12</strong>, jusqu'à la clôture du vote. L'organisateur lance ensuite le tirage au sort, boule après boule, en direct sur tous les téléphones, puis le numéro bonus.</p>
+    <p><strong>Le plus de bons numéros gagne.</strong> À égalité, le numéro bonus trouvé départage ; sinon, ex æquo.</p>
     <p><a class="btn" href="#/">Retour</a></p>`;
 }
 
@@ -1208,6 +1608,7 @@ function memoriserFocus() {
     id: a.id,
     action: a.dataset.action,
     candidat: a.dataset.id,
+    numero: a.dataset.n,
     href: a.getAttribute("href"),
     rang: focalisables().indexOf(a),
     rangGroupe: a.dataset.action ? groupe(a.dataset.action).indexOf(a) : -1,
@@ -1221,6 +1622,10 @@ function elementEquivalent(f) {
   if (f.href) return focalisables().find((e) => e.getAttribute("href") === f.href);
   if (!f.action) return focalisables()[Math.min(f.rang, focalisables().length - 1)];
   if (ACTIONS_DEBUT.has(f.action)) return app;
+  if (f.numero) {
+    const memeCase = app.querySelector(`[data-action="${CSS.escape(f.action)}"][data-n="${CSS.escape(f.numero)}"]`);
+    if (memeCase && actif(memeCase)) return memeCase;
+  }
   const memeCandidat = f.candidat ? [...app.querySelectorAll(`.mini[data-id="${CSS.escape(f.candidat)}"]`)].filter(actif) : [];
   const exact = memeCandidat.find((e) => e.dataset.action === f.action);
   const dansGroupe = () => {
@@ -1349,6 +1754,7 @@ app.addEventListener("click", (e) => {
   if (!code) return;
   const action = bouton.dataset.action;
   if (action.startsWith("top-")) return actionTop(action, bouton, code);
+  if (action.startsWith("loto-")) return actionGrille(action, bouton, code);
   if (route === "orga") return actionOrga(action, bouton, code);
 });
 

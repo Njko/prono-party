@@ -74,3 +74,33 @@ export function classement(pronostics, resultat, enTete = {}) {
   });
   return lignes;
 }
+
+// --- Partie sans ordre ----------------------------------------------------------------------------
+// L'organisateur peut décider que l'ordre ne compte pas : chaque joueur choisit N candidats, et
+// marque un point par candidat présent dans le top N réel. Le plus de points gagne ; à égalité, passe
+// devant celui qui a choisi la gagnante ; sinon ex aequo.
+
+/** Nombre de candidats choisis qui sont dans le top N réel. */
+export function trouves(pronostic, resultat) {
+  const reel = new Set(resultat);
+  return pronostic.reduce((total, id) => total + (reel.has(id) ? 1 : 0), 0);
+}
+
+/**
+ * Classement d'une partie sans ordre : [{ place, trouves, vainqueurTrouve, rang, departage }], du
+ * meilleur au moins bon ; departage vaut « gagnante » quand le choix de la gagnante a séparé deux
+ * joueurs à égalité de points.
+ */
+export function classementSansOrdre(pronostics, resultat) {
+  const lignes = Object.entries(pronostics)
+    .filter(([, prono]) => Array.isArray(prono) && prono.length)
+    .map(([place, prono]) => ({ place: Number(place), trouves: trouves(prono, resultat), vainqueurTrouve: prono.includes(resultat[0]) }));
+  const avant = (a, b) => b.trouves - a.trouves || Number(b.vainqueurTrouve) - Number(a.vainqueurTrouve);
+  lignes.sort((a, b) => avant(a, b) || a.place - b.place);
+  lignes.forEach((l, i) => {
+    const prec = lignes[i - 1];
+    l.rang = prec && avant(prec, l) === 0 ? prec.rang : i + 1;
+    l.departage = prec && prec.trouves === l.trouves && l.rang !== prec.rang ? "gagnante" : null;
+  });
+  return lignes;
+}

@@ -68,6 +68,25 @@ Léa gagne. Un joueur qui n'a pas voté à la clôture n'est pas classé.
 
 Le calcul vit dans un module pur (`js/score.js`), couvert par des tests `node --test`.
 
+## Partie sans ordre (ajout du 13 décembre 2026)
+
+À la préparation, l'organisateur peut décocher **« Deviner l'ordre »** (coché par défaut, et pour les parties créées avant l'option). Chaque joueur choisit alors N candidats sans les classer.
+
+- Un point par candidat choisi qui finit dans le top N réel. **Le plus de points gagne.**
+- À égalité de points, passe devant celui qui avait choisi la gagnante ; sinon ex aequo.
+- L'organisateur saisit toujours le vrai top N dans l'ordre, la gagnante en premier.
+- Calcul : `classementSansOrdre` dans `js/score.js`. L'option circule dans l'état (`ordre: false`).
+
+## Mode loto (ajout du 13 décembre 2026)
+
+À la préparation, l'organisateur choisit le type de partie **Loto** au lieu de **Classement**, comme le Loto de la Française des jeux :
+
+- Règles : K numéros à cocher (5 par défaut, de 1 à 10) parmi 1 à M (49 par défaut, de 10 à 90, au moins 2K), plus **un numéro bonus parmi 12**.
+- Préparation et vote : chaque joueur coche sa grille (préparable avant l'ouverture, envoyée toute seule dès qu'elle est complète, comme un top). L'organisateur peut saisir la grille d'un joueur sans téléphone.
+- Vote clos : l'organisateur **tire au sort** les boules une à une (`crypto.getRandomValues`, sans biais), puis le numéro bonus. Chaque boule apparaît aussitôt sur les téléphones, avec les bons numéros de chaque grille mis en avant. Après le numéro bonus, les résultats sont publiés tout seuls (pas de correction : le tirage fait foi).
+- Classement : **le plus de bons numéros**, puis le numéro bonus trouvé, sinon ex aequo.
+- Données : `mode: "loto"`, `loto: { nombres, max, bonus }`, `tirage: { numeros, bonus }` dans la partie et l'état ; une grille est une liste de K + 1 entiers (numéros croissants, puis bonus). Module pur `js/loto.js` (tests `tests/loto.test.js`). La récupération d'une partie reprend aussi le mode, les règles et les boules déjà tirées.
+
 ## Liaison pair-à-pair
 
 Reprise du labo d'agent_under_cover (commit `44883df`, `js/labo.js`) :

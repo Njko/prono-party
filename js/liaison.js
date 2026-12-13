@@ -320,7 +320,8 @@ export function liaisonJoueur({
     recu.onMessage((data, expediteur) => {
       if (ferme || (pairHote && idPair(expediteur) !== pairHote)) return;
       if (data?.ok && Array.isArray(data.liste)) {
-        profil.recu = data.liste.map(String);
+        // Identifiants de candidats (texte) ou numéros de loto (nombres), gardés tels quels.
+        profil.recu = data.liste.map((x) => (typeof x === "number" ? x : String(x)));
         profil.recuA = Date.now();
         profil.refus = null;
       } else {

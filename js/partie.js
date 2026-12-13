@@ -1,5 +1,7 @@
 // Code de partie et validation des données reçues. Module pur, sans accès au navigateur.
 
+import { lireReglesLoto, validerGrille, lireTirage, resultatTirage } from "./loto.js";
+
 // Sans 0/O, 1/I/L : un code se dicte et se tape sans ambiguïté.
 export const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const LONGUEUR_CODE = 6;
@@ -7,6 +9,21 @@ export const LONGUEUR_CODE = 6;
 export const BORNES = { candidatsMin: 2, candidatsMax: 60, nMax: 10, joueursMax: 40, prenomMax: 20, nomMax: 40 };
 
 export const PHASES = ["preparation", "vote", "clos", "resultats"];
+
+// Modes de jeu : « classement » (top N de candidats, ordre à deviner ou non) ou « loto ».
+export const MODES = ["classement", "loto"];
+export const modeDe = (jeu) => (jeu?.mode === "loto" ? "loto" : "classement");
+/** Vrai si l'ordre du top compte (par défaut, et pour les parties créées avant l'option). */
+export const avecOrdre = (jeu) => jeu?.ordre !== false;
+
+/**
+ * Pronostic d'un joueur selon le jeu ({ mode, candidats, n, loto }) : top de candidats ou grille de
+ * loto. Renvoie la liste nettoyée, ou null si elle n'est pas recevable.
+ */
+export function validerProno(liste, jeu) {
+  if (modeDe(jeu) === "loto") return validerGrille(liste, lireReglesLoto(jeu.loto));
+  return validerPronostic(liste, jeu.candidats.map((c) => c.id), jeu.n);
+}
 
 /** Nouveau code de partie, tiré au hasard (crypto.getRandomValues). */
 export function nouveauCode(aleatoire = (tableau) => crypto.getRandomValues(tableau)) {
@@ -91,12 +108,23 @@ export const jetonValide = (jeton) => typeof jeton === "string" && /^[0-9a-f]{24
 export function lireEtat(brut) {
   if (!brut || typeof brut !== "object") return null;
   if (!PHASES.includes(brut.phase)) return null;
-  if (!Array.isArray(brut.candidats)) return null;
-  const candidats = brut.candidats
-    .slice(0, BORNES.candidatsMax)
-    .map((c) => ({ id: String(c?.id ?? "").slice(0, 8), nom: nettoyerTexte(c?.nom) }))
-    .filter((c) => /^c\d{1,2}$/.test(c.id) && c.nom);
-  if (candidats.length < BORNES.candidatsMin) return null;
+  const mode = modeDe(brut);
+  let candidats = [];
+  let n = 0;
+  let loto = null;
+  if (mode === "loto") {
+    loto = lireReglesLoto(brut.loto);
+    n = loto.nombres + 1;
+  } else {
+    if (!Array.isArray(brut.candidats)) return null;
+    candidats = brut.candidats
+      .slice(0, BORNES.candidatsMax)
+      .map((c) => ({ id: String(c?.id ?? "").slice(0, 8), nom: nettoyerTexte(c?.nom) }))
+      .filter((c) => /^c\d{1,2}$/.test(c.id) && c.nom);
+    if (candidats.length < BORNES.candidatsMin) return null;
+    n = bornerN(brut.n, candidats.length);
+  }
+  const jeu = { mode, candidats, n, loto };
   const joueurs = {};
   for (const [cle, j] of Object.entries(brut.joueurs && typeof brut.joueurs === "object" ? brut.joueurs : {})) {
     const place = Number(cle);
@@ -105,11 +133,9 @@ export function lireEtat(brut) {
       joueurs[place] = { prenom, aVote: Boolean(j?.aVote) };
     }
   }
-  const n = bornerN(brut.n, candidats.length);
-  const ids = candidats.map((c) => c.id);
   const pronostics = {};
   for (const [cle, liste] of Object.entries(brut.pronostics && typeof brut.pronostics === "object" ? brut.pronostics : {})) {
-    const valide = validerPronostic(liste, ids, n);
+    const valide = validerProno(liste, jeu);
     if (joueurs[cle] && valide) pronostics[cle] = valide;
   }
   // Heures de mise en tête (départage des ex aequo), seulement pour les pronostics gardés.
@@ -117,16 +143,24 @@ export function lireEtat(brut) {
   for (const [cle, heure] of Object.entries(brut.enTete && typeof brut.enTete === "object" ? brut.enTete : {})) {
     if (pronostics[cle] && Number.isFinite(heure) && heure > 0) enTete[cle] = heure;
   }
+  // Loto : tirage visible en direct pendant la phase « clos », complet aux résultats.
+  const tirage = mode === "loto" && (brut.phase === "clos" || brut.phase === "resultats") ? lireTirage(brut.tirage, loto) : null;
+  const resultat =
+    brut.phase !== "resultats" ? null : mode === "loto" ? resultatTirage(tirage, loto) : validerPronostic(brut.resultat, candidats.map((c) => c.id), n);
   return {
     phase: brut.phase,
+    mode,
+    ordre: mode === "classement" ? avecOrdre(brut) : false,
+    loto,
     nom: nettoyerTexte(brut.nom),
     candidats,
     n,
     joueurs,
     pronostics,
     enTete,
-    monProno: validerPronostic(brut.monProno, ids, n),
-    resultat: brut.phase === "resultats" ? validerPronostic(brut.resultat, ids, n) : null,
+    monProno: validerProno(brut.monProno, jeu),
+    tirage,
+    resultat,
   };
 }
 
