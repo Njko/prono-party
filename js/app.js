@@ -322,7 +322,7 @@ function vueOrga(code, sousRoute, place) {
     <h2 data-annonce="joueurs">Joueurs (${joueurs.length})${partie.phase === "preparation" ? "" : ` · ${votants} ${votants > 1 ? "ont voté" : "a voté"}`}</h2>
     ${
       joueurs.length
-        ? `<ul class="joueurs liste-carte">${joueurs.map(([k, j]) => ligneJoueurOrga(partie, Number(k), j, relies)).join("")}</ul>`
+        ? `<ul class="joueurs liste-carte" role="list">${joueurs.map(([k, j]) => ligneJoueurOrga(partie, Number(k), j, relies)).join("")}</ul>`
         : `<p class="doux">Personne pour l'instant. Les prénoms apparaîtront ici.</p>`
     }
     ${
@@ -729,22 +729,23 @@ function vueTop(cible, candidats, n, liste) {
     `<button type="button" class="mini" data-action="${action}" data-cible="${esc(cible)}" data-i="${i}" data-id="${esc(liste[i])}" aria-label="${esc(libelle)}" ${inactif ? "disabled" : ""}>${signe}</button>`;
   const places = Array.from({ length: n }, (_, i) => {
     const id = liste[i];
-    if (!id) return `<li class="top-libre">Place libre</li>`;
+    const rang = `<span class="sr-only">${ordinal(i + 1)} place : </span>`; // le numéro affiché est un compteur CSS, non lu
+    if (!id) return `<li class="top-libre">${rang}<span aria-hidden="true">Place </span>libre</li>`;
     const c = nom.get(id);
-    return `<li><span class="top-nom" data-id="${esc(id)}">${esc(c)}</span>${lienPortrait(c, ICONE_PORTRAIT, "portrait-top")}<span class="top-actions">
-        ${bouton("top-monter", i, "↑", `Monter ${c}`, i === 0)}
-        ${bouton("top-descendre", i, "↓", `Descendre ${c}`, i === liste.length - 1)}
-        ${bouton("top-retirer", i, "✕", `Retirer ${c}`, false)}
+    return `<li>${rang}<span class="top-nom" data-id="${esc(id)}">${esc(c)}</span>${lienPortrait(c, ICONE_PORTRAIT, "portrait-top")}<span class="top-actions">
+        ${bouton("top-monter", i, "↑", i === 0 ? `Monter ${c}` : `Monter ${c} en ${ordinal(i)} place`, i === 0)}
+        ${bouton("top-descendre", i, "↓", i === liste.length - 1 ? `Descendre ${c}` : `Descendre ${c} en ${ordinal(i + 2)} place`, i === liste.length - 1)}
+        ${bouton("top-retirer", i, "✕", `Retirer ${c} du top`, false)}
       </span></li>`;
   }).join("");
   const restants = candidats.filter((c) => !liste.includes(c.id));
   return `
-    <ol class="top">${places}</ol>
+    <ol class="top" role="list">${places}</ol>
     <p class="doux">${plein ? "Votre top est complet. Retirez un candidat pour en placer un autre." : "Touchez un candidat pour l'ajouter à la première place libre."}</p>
     <div class="choix">${restants
       .map(
         (c) =>
-          `<div class="choix-case"><button type="button" class="choix-btn" data-action="top-ajouter" data-cible="${esc(cible)}" data-id="${esc(c.id)}" ${plein ? "disabled" : ""}>${esc(c.nom)}</button>${lienPortrait(c.nom, ICONE_PORTRAIT, "portrait")}</div>`
+          `<div class="choix-case"><button type="button" class="choix-btn" data-action="top-ajouter" data-cible="${esc(cible)}" data-id="${esc(c.id)}" ${plein ? "disabled" : ""}>${esc(c.nom)}${plein ? "" : `<span class="sr-only"> : ajouter en ${ordinal(liste.length + 1)} place</span>`}</button>${lienPortrait(c.nom, ICONE_PORTRAIT, "portrait")}</div>`
       )
       .join("")}</div>`;
 }
@@ -768,7 +769,7 @@ function actionTop(action, bouton, code) {
 const ordinal = (n) => (n === 1 ? "1re" : `${n}e`);
 /** Nom affiché d'un candidat, lu sur sa tuile ou dans sa ligne du top (avant le nouveau rendu). */
 function nomCandidat(id, bouton) {
-  if (bouton.classList.contains("choix-btn")) return bouton.textContent.trim();
+  if (bouton.classList.contains("choix-btn")) return bouton.firstChild.textContent.trim(); // sans le texte masqué
   return app.querySelector(`.top-nom[data-id="${CSS.escape(id)}"]`)?.textContent.trim() ?? "";
 }
 
@@ -800,10 +801,10 @@ function blocPronostics(partie, resultat) {
       };
       return `<li class="prono-joueur">
           <h3>${esc(partie.joueurs[k].prenom)}${total === null ? "" : ` <span class="doux">écart ${total}</span>`}</h3>
-          <ol class="top-prono">${prono.map(ligne).join("")}</ol>
+          <ol class="top-prono" role="list">${prono.map(ligne).join("")}</ol>
         </li>`;
     });
-  return `<h2>Les pronostics</h2>${blocs.length ? `<ul class="pronos">${blocs.join("")}</ul>` : `<p class="doux">Aucun pronostic.</p>`}`;
+  return `<h2>Les pronostics</h2>${blocs.length ? `<ul class="pronos" role="list">${blocs.join("")}</ul>` : `<p class="doux">Aucun pronostic.</p>`}`;
 }
 
 function blocClassement(partie, resultat, maPlace) {
@@ -833,19 +834,20 @@ function blocClassement(partie, resultat, maPlace) {
           : `<p>Personne n'a voté.</p>`
       }
       <table class="tableau-classement">
-        <thead><tr><th>Rang</th><th>Joueur</th><th class="num">Écart</th><th class="num" title="Places exactes">Exactes</th></tr></thead>
+        <caption class="sr-only">Classement des joueurs</caption>
+        <thead><tr><th scope="col">Rang</th><th scope="col">Joueur</th><th scope="col" class="num">Écart</th><th scope="col" class="num"><span aria-hidden="true">Exactes</span><span class="sr-only">Places exactes</span></th></tr></thead>
         <tbody>${lignes
           .map(
             (l) =>
-              `<tr class="${l.place === maPlace ? "moi" : ""} ${l.rang <= 3 ? `rang-${l.rang}` : ""}"><td><span class="rang">${l.rang}</span></td><td>${prenom(l)}${
-                l.vainqueurTrouve ? ` <span class="etoile" title="A trouvé le vainqueur">★</span>` : ""
+              `<tr class="${l.place === maPlace ? "moi" : ""} ${l.rang <= 3 ? `rang-${l.rang}` : ""}"><td><span class="rang">${l.rang}</span></td><td>${prenom(l)}${l.place === maPlace ? ` <span class="vous">(vous)</span>` : ""}${
+                l.vainqueurTrouve ? ` <span class="etoile" aria-hidden="true">★</span><span class="sr-only">, a trouvé le vainqueur</span>` : ""
               }</td><td class="num">${l.ecart}</td><td class="num">${l.exactes}</td></tr>`
           )
           .join("")}</tbody>
       </table>
       ${departages.length ? `<ul class="departages doux">${departages.map((d) => `<li>${d}</li>`).join("")}</ul>` : ""}
       <h2>Le vrai classement</h2>
-      <ol class="classement-reel">${resultat.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>
+      <ol class="classement-reel" role="list">${resultat.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>
     </section>`;
 }
 
@@ -919,11 +921,11 @@ function corpsJoueur(code, profil, etat) {
   const joueurs = Object.values(etat.joueurs);
   const noms = nomsCandidats(etat.candidats);
   const maPlace = profil.place;
-  const listeJoueurs = `<h2>Joueurs (${joueurs.length})</h2><ul class="avatars">${joueurs
-    .map((j) => `<li class="${j.aVote ? "a-vote" : ""}">${avatar(j.prenom)}${esc(j.prenom)}</li>`)
+  const listeJoueurs = `<h2>Joueurs (${joueurs.length})</h2><ul class="avatars" role="list">${joueurs
+    .map((j) => `<li class="${j.aVote ? "a-vote" : ""}">${avatar(j.prenom)}${esc(j.prenom)}${j.aVote ? `<span class="sr-only">, a voté</span>` : ""}</li>`)
     .join("")}</ul>`;
   const monProno = (liste) =>
-    liste ? `<ol class="classement-reel">${liste.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>` : `<p>Vous n'avez pas voté.</p>`;
+    liste ? `<ol class="classement-reel" role="list">${liste.map((id) => `<li>${esc(noms.get(id))}</li>`).join("")}</ol>` : `<p>Vous n'avez pas voté.</p>`;
   switch (etat.phase) {
     case "preparation": {
       const liste = lireBrouillon("joueur", code);
@@ -989,7 +991,8 @@ function tableDetail(prono, resultat, noms) {
   const lignes = detail(prono, resultat);
   const total = lignes.reduce((s, l) => s + l.ecart, 0);
   return `<table>
-      <thead><tr><th>Candidat</th><th>Prévu</th><th>Réel</th><th>Écart</th></tr></thead>
+      <caption class="sr-only">Détail de votre pronostic</caption>
+      <thead><tr><th scope="col">Candidat</th><th scope="col">Prévu</th><th scope="col">Réel</th><th scope="col">Écart</th></tr></thead>
       <tbody>${lignes
         .map((l) => `<tr><td>${esc(noms.get(l.id))}</td><td>${l.prevue}</td><td>${l.horsTop ? "hors top" : l.reelle}</td><td>${l.ecart}</td></tr>`)
         .join("")}</tbody>
@@ -1052,7 +1055,7 @@ function vueAccueil() {
         <a class="btn btn-grand" href="#/rejoindre">Rejoindre une partie</a>
       </div>
     </section>
-    <ol class="etapes">
+    <ol class="etapes" role="list">
       <li><strong>L'organisateur crée la partie</strong><span>Il choisit les candidats et la taille du top.</span></li>
       <li><strong>Les amis rejoignent</strong><span>Avec un QR code, sans compte ni installation.</span></li>
       <li><strong>Chacun classe son top</strong><span>Jusqu'à la clôture du vote, puis place au verdict.</span></li>
@@ -1095,7 +1098,7 @@ function vueRegles() {
   return `
     <p class="surtitre">Comment on joue</p>
     <h1>Règles</h1>
-    <ol class="etapes">
+    <ol class="etapes" role="list">
       <li>L'organisateur crée la partie et prépare la liste des candidats.</li>
       <li>Les joueurs rejoignent avec le code ou le QR code.</li>
       <li>Quand l'organisateur ouvre le vote, chacun classe son top N (par exemple le top 5 de Miss France). On peut le préparer avant : il part tout seul à l'ouverture du vote, puis chaque modification est envoyée automatiquement.</li>
@@ -1111,14 +1114,15 @@ function vueRegles() {
     </ol>
     <div class="carte">
       <p class="titre-carte">Exemple, top 3, résultat réel : A, B, C.</p>
-      <table>
-        <thead><tr><th>Pronostic</th><th>Écarts</th><th>Total</th></tr></thead>
+      <div class="defilant"><table>
+        <caption class="sr-only">Exemple de calcul</caption>
+        <thead><tr><th scope="col">Pronostic</th><th scope="col">Écarts</th><th scope="col">Total</th></tr></thead>
         <tbody>
           <tr><td>A, C, B</td><td>0 + 1 + 1</td><td><strong>2</strong></td></tr>
           <tr><td>B, A, D</td><td>1 + 1 + 1</td><td><strong>3</strong></td></tr>
           <tr><td>D, A, B</td><td>3 + 1 + 1</td><td><strong>5</strong></td></tr>
         </tbody>
-      </table>
+      </table></div>
     </div>
     <p><a class="btn" href="#/">Retour</a></p>`;
 }

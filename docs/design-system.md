@@ -17,14 +17,17 @@ Tout est dans `css/style.css`, sans police web (la CSP l'interdit) : on s'appuie
 | --- | --- | --- |
 | `--fond` | `#0c0a1a` | Fond de page (avec halos violet et rose) |
 | `--surface`, `--surface-2`, `--surface-3` | `#16132c`, `#211c40`, `#2c2654` | Cartes, boutons secondaires, tuiles |
-| `--bord`, `--bord-doux` | `#332c5e`, `#262046` | Bordures |
-| `--texte`, `--doux`, `--tres-doux` | `#f5f3ff`, `#a8a2cc`, `#7c76a3` | Texte principal, secondaire, discret |
+| `--bord`, `--bord-doux` | `#332c5e`, `#262046` | Bordures décoratives (cartes, pastilles) |
+| `--bord-champ` | `#726aab` | Contour des champs, des tuiles de candidats et des boutons du top (3:1 minimum) |
+| `--texte`, `--doux`, `--tres-doux` | `#f5f3ff`, `#a8a2cc`, `#948ebc` | Texte principal, secondaire, discret |
 | `--accent` / `--sur-accent` | `#c6ff3d` / `#10140a` | Action principale, sélection, surtitres |
 | `--rose` | `#ff3d7f` | Direct (vote ouvert) |
 | `--violet` | `#8b5cff` | Dégradés, avatars |
 | `--or`, `--argent`, `--bronze` | `#ffc940`, `#cfd6e6`, `#e39a5f` | Rangs 1, 2, 3 ; vote clos (or) |
-| `--succes`, `--danger` | `#3ddc84`, `#ff5468` | Relié, reçu ; erreurs, action irréversible |
+| `--succes`, `--danger` | `#3ddc84`, `#ff5468` | Relié, reçu ; erreurs, action irréversible (fond du bouton danger assombri en `#d93848`, badge « Vote ouvert » en `#d81b5a`, pour le texte blanc) |
 | `--rayon-s`, `--rayon`, `--rayon-l`, `--pilule` | 10, 16, 22 px, 999 px | Champs ; tuiles ; cartes ; boutons et badges |
+
+Contrastes (WCAG 2.2 AA) : tout texte atteint 4,5:1 sur la surface où il est posé, y compris `--tres-doux` sur `--surface-3` ; tout contour qui permet de repérer un champ ou un bouton atteint 3:1. Voir `docs/accessibilite.md`.
 
 Règles : le citron n'apparaît qu'une fois par écran en grand (le bouton principal) ; le texte posé sur le citron, l'or, l'argent ou le bronze est toujours foncé.
 

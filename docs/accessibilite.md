@@ -21,7 +21,7 @@ Chaque rendu remplace tout le contenu de `<main>`, à chaque action comme à cha
 - Une nouvelle action qui change l'état : annoncer son résultat, ou marquer le texte qui change avec `data-annonce`.
 - Un nouveau champ : `<label for>`, un `id`, ses erreurs par `signalerErreur`.
 - Un nouveau bouton icône : `aria-label`, et `data-id` s'il agit sur un candidat (pour retrouver le focus).
-- Couleurs : texte 4,5:1 minimum, bords de champs et composants 3:1 (voir `docs/design-system.md`).
+- Couleurs : texte 4,5:1 minimum, bords de champs et composants 3:1 (`--bord-champ`, voir `docs/design-system.md`).
 
 ## Petits téléphones (iPhone 13 mini, 375 px)
 
@@ -29,8 +29,14 @@ Chaque rendu remplace tout le contenu de `<main>`, à chaque action comme à cha
 - Cibles tactiles : boutons du coupon et liens « portrait » de 40 × 40 px au moins (WCAG 2.5.8 demande 24).
 - Badge « Vote ouvert » assombri (#d81b5a, 4,97:1 avec le blanc).
 
-## Reste à faire (rapport d'audit, lots 2 et 3)
+## Sémantique et mise en page
 
-- Contrastes : bouton danger (3,12:1), `--tres-doux` sur les cartes (3,8 à 4,3:1), bords des champs (1,55:1).
-- Tableau du classement qui déborde à 320 px ; coupon en gros caractères.
-- Sémantique : `role="list"` sur les listes sans puces, place du candidat dans les libellés, « (vous) », légendes de tableaux, informations portées par `title` ou par la couleur.
+- Listes sans puces (`.top`, `.classement-reel`, `.etapes`, `.pronos`, `.avatars`, `.joueurs`) : `role="list"`, sinon VoiceOver ne les annonce plus comme listes.
+- Numéros de place, « a voté », « a trouvé le vainqueur », « écart », « Places exactes » : dessinés en CSS ou en symbole, ils sont doublés d'un texte `.sr-only`. Le joueur voit « (vous) » sur sa ligne du classement.
+- Boutons du top : « Monter Alsace en 2e place », « Ajouter en 4e place » (texte masqué dans la tuile).
+- Tableaux : `<caption class="sr-only">`, `th scope="col"`. Un tableau qui peut déborder en très gros caractères va dans `.defilant`.
+- Pas de défilement horizontal de la page à 320 px, ni à 375 px avec le texte à 200 %.
+
+## À vérifier
+
+Un passage avec VoiceOver (iPhone) et TalkBack, de la saisie du code au classement : aucun essai avec un vrai lecteur d'écran n'a encore été fait.
