@@ -1,7 +1,11 @@
 // Service worker : détecte les nouvelles versions du site et garde ses fichiers en cache (secours sans réseau).
 // Incrémenter VERSION à chaque mise en ligne qui modifie un fichier du site : c'est ce changement
 // d'octets dans sw.js qui fait apparaître le bandeau « Nouvelle version » sur les pages ouvertes.
-const VERSION = "v1";
+const VERSION = "v2";
+// Les sites de njko.github.io partagent la même origine, donc les mêmes caches (agent_under_cover y a
+// les siens) : celui-ci est préfixé, et seuls ses propres anciens caches sont supprimés.
+const PREFIXE = "prono-party-";
+const CACHE = PREFIXE + VERSION;
 // Fichiers préchargés : tous doivent exister (tests/sw.test.js), sinon l'installation échoue.
 const ASSETS = [
   "./",
@@ -25,14 +29,14 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIXE) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -48,7 +52,7 @@ self.addEventListener("fetch", (event) => {
         // Seules les réponses complètes vont en cache (GitHub Pages a déjà servi des fichiers vides).
         if (response.status === 200 && response.headers.get("content-length") !== "0") {
           const copy = response.clone();
-          caches.open(VERSION).then((cache) => cache.put(event.request, copy));
+          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
         }
         return response;
       })
