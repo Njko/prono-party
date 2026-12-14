@@ -129,6 +129,25 @@ strong { font-weight: 700; }
 }
 .lien-regles:hover { border-color: var(--accent); }
 
+/* Bandeau « Nouvelle version » (js/app.js, montrerMaj), collé sous la barre du haut */
+.maj {
+  position: sticky;
+  top: var(--hauteur-barre, 0px);
+  z-index: 9;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem 1rem;
+  padding: 0.75rem max(1rem, env(safe-area-inset-left));
+  background: var(--surface-2);
+  border-bottom: 2px solid var(--accent);
+}
+.maj[hidden] { display: none; }
+.maj p { margin: 0; flex: 1 1 15rem; max-width: 30rem; font-weight: 700; }
+.maj-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.maj .btn { min-height: 2.75rem; padding: 0.5rem 1rem; }
+
 main { max-width: 40rem; margin: 0 auto; padding: 1.75rem 1rem 4rem; outline: none; }
 
 /* --- Boutons ------------------------------------------------------------------------------------ */

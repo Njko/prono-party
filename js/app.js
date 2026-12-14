@@ -1780,7 +1780,10 @@ function ajusterCollants() {
     else bas = Math.max(bas, barre.offsetHeight);
   }
   const racine = document.documentElement.style;
-  racine.setProperty("--marge-haut", `${document.querySelector(".barre")?.offsetHeight ?? 0}px`);
+  const maj = document.getElementById("maj");
+  const hautMaj = maj && !maj.hidden ? maj.offsetHeight : 0;
+  racine.setProperty("--hauteur-barre", `${document.querySelector(".barre")?.offsetHeight ?? 0}px`);
+  racine.setProperty("--marge-haut", `${(document.querySelector(".barre")?.offsetHeight ?? 0) + hautMaj}px`);
   racine.setProperty("--marge-bas", `${bas}px`);
 }
 window.addEventListener("resize", ajusterCollants);
@@ -1851,6 +1854,41 @@ app.addEventListener("click", (e) => {
   if (action.startsWith("loto-")) return actionGrille(action, bouton, code);
   if (route === "orga") return actionOrga(action, bouton, code);
 });
+
+// --- Nouvelle version du site --------------------------------------------------------------------
+// Le service worker (sw.js) cherche une nouvelle version et prend la main dès qu'elle est publiée ; un
+// bandeau propose alors de recharger, sans l'imposer : la partie est enregistrée sur l'appareil.
+const bandeauMaj = document.getElementById("maj");
+function montrerMaj() {
+  if (!bandeauMaj.hidden) return;
+  bandeauMaj.hidden = false;
+  ajusterCollants();
+}
+document.getElementById("maj-recharger").addEventListener("click", () => location.reload());
+document.getElementById("maj-plus-tard").addEventListener("click", () => {
+  bandeauMaj.hidden = true;
+  ajusterCollants();
+  annoncer("Mise à jour reportée : elle se fera au prochain chargement de la page.");
+});
+
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  // La première prise en main (première visite) n'est pas une mise à jour : pas de bandeau.
+  let dejaControlee = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (dejaControlee) montrerMaj();
+    dejaControlee = true;
+  });
+  navigator.serviceWorker
+    .register("sw.js")
+    .then((enregistrement) => {
+      // Une page d'organisateur ou de joueur reste ouverte toute la soirée : on cherche une nouvelle
+      // version à chaque retour au premier plan, et toutes les 10 minutes.
+      const verifier = () => enregistrement.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && verifier());
+      setInterval(verifier, 10 * 60 * 1000);
+    })
+    .catch(() => {});
+}
 
 window.addEventListener("hashchange", () => {
   edition = false;

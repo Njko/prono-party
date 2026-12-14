@@ -27,6 +27,7 @@ npm start   # serveur local : http://localhost:8000
 | `js/relais.js` | Relais Nostr de mise en relation, repris dans la CSP |
 | `js/turn.js` | Relais TURN Metered (réseaux mobiles 4G/5G) : clé API publique, origine reprise dans la CSP |
 | `vendor/` | Trystero (WebRTC) et qrcode-generator, copiés localement |
+| `sw.js` | Service worker : réseau d'abord, cache en secours ; son changement d'octets (`VERSION`) déclenche le bandeau « Nouvelle version » (`montrerMaj` dans `js/app.js`) |
 | `css/style.css` | Styles : thème sombre unique, jetons et composants décrits dans `docs/design-system.md` |
 | `tests/` | Tests `node --test` ; `tests/faux-reseau.js` simule Trystero en mémoire pour tester `js/liaison.js` |
 
@@ -46,6 +47,8 @@ npm start   # serveur local : http://localhost:8000
 - Vérifier le relais : dans la page en ligne, `serveursTurn()` puis deux `RTCPeerConnection` avec `iceTransportPolicy: "relay"` doivent échanger un message (candidats de type `relay`).
 
 ## Règles à respecter
+
+- **Nouvelle version** : à chaque commit qui modifie un fichier servi (HTML, CSS, JS, icônes…), incrémenter `VERSION` dans `sw.js` (`v1` → `v2`…) ; sans cela, les pages déjà ouvertes ne proposent pas la mise à jour. Un nouveau module de `js/` s'ajoute à `ASSETS` (`tests/sw.test.js` le vérifie).
 
 - **Pas d'autre domaine contacté** que les relais de `js/relais.js`, le TURN de `js/turn.js` (et les serveurs STUN du navigateur) : ni CDN, ni police web, ni API, ni analytics. Une dépendance tierce se copie dans `vendor/`.
 - **Pas de backend** : l'état reste dans `localStorage` et circule en pair-à-pair, organisateur ↔ joueurs, jamais entre joueurs.
